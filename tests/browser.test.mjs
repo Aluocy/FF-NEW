@@ -1,0 +1,340 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {choose,searchUrl,searchTerms,listPage,fuzzyName,fuzzyTerms,matchingContact,submitWca,profilePage,verifyContactProfile,verifyProfile} from '../extension/lookup.js';
+const candidate=(url,name,memberId='',website='')=>({url,name,memberId,website});
+test('does not guess between duplicate names without an identifier',()=>{
+  const a=candidate('A','Aero Africa','31'), b=candidate('B','Aero Africa','44');
+  assert.deepEqual(choose({name:'Aero Africa'},[a,b]),{review:true});
+  assert.equal(choose({name:'Aero Africa',memberIds:['44']},[a,b]).match,b);
+});
+test('handles case, punctuation and legal suffixes without guessing a different company',()=>{
+  const a=candidate('A','AERO AFRICA (PTY) LTD.');
+  assert.equal(choose({name:'Aero Africa (Pty) Ltd'},[a,a]).match,a);
+  assert.equal(choose({name:'Aero Africa'},[a]).match,a);
+  assert.deepEqual(choose({name:'Aero Africa'},[candidate('B','Aero Africa Kenyana')]),{review:true});
+  assert.deepEqual(choose({name:'Aero Africa'},[candidate('B','Ocean International')]),{});
+});
+test('keeps the full company name on JC, with one bounded fallback term',()=>{
+  const name='Adams & Sons + Africa';
+  const j=new URL(searchUrl('JC',name));
+  assert.equal(j.hostname,'www.jctrans.com'); assert.equal(j.searchParams.get('compname'),name);
+  assert.deepEqual(searchTerms('Arab Italian Co. For Cargo And Transport'),['Arab Italian Co. For Cargo And Transport','Arab Italian Co']);
+  assert.deepEqual(searchTerms('SAFE TRANS'),['SAFE TRANS']);
+});
+const visible={getClientRects:()=>[{}]};
+function withPage(document,location,action){
+  const d=globalThis.document,l=globalThis.location;
+  try{globalThis.document=document;globalThis.location=location;return action();}
+  finally{globalThis.document=d;globalThis.location=l;}
+}
+test('reads the JC company name from its card when the detail link contains only a logo',()=>{
+  const card={innerText:'SAFE TRANS',querySelector:s=>s.includes('.mem-card__name')?{innerText:'SAFE TRANS'}:null,querySelectorAll:()=>[]};
+  const link={...visible,href:'https://www.jctrans.com/cn/company/079lrjp/',closest:()=>card,querySelector:()=>null};
+  const root={...visible,querySelectorAll:()=>[link],querySelector:()=>null};
+  const doc={body:{},title:'JC Freight Forwarder Directory',querySelector:s=>s==='.membership-list-content-center-data'?root:null,querySelectorAll:()=>[]};
+  const page=withPage(doc,{pathname:'/cn/company/'},()=>listPage('JC'));
+  assert.equal(choose({name:'SAFE TRANS'},page.result).match.url,link.href);
+  assert.equal(page.empty,false);
+  root.querySelectorAll=()=>[];
+  root.querySelector=s=>s.includes('skeleton')?visible:s.includes('no_data')?visible:null;
+  const loading=withPage(doc,{pathname:'/cn/company/'},()=>listPage('JC'));
+  assert.equal(loading.loading,true);
+  assert.equal(loading.empty,false);
+});
+test('enters the WCA keyword after switching the search type and submits the live form',()=>{
+  const input={value:'',dispatchEvent:()=>{}};
+  const by={...visible,value:'CountryCode',dispatchEvent:()=>{input.value='';}};
+  const order={value:'CountryCity'};
+  let submitted;
+  const button={click:()=>{submitted=[by.value,input.value,order.value];}};
+  const fields={'#searchby':by,'#keyword':input,'#btn_search':button,'#orderby':order};
+  const doc={querySelector:s=>s==='#directory-search'?{querySelector:k=>fields[k]}:null};
+  assert.equal(new URL(searchUrl('WCA')).search,'');
+  const fallback=new URL(searchUrl('WCA','Dispatch Global Logistics'));
+  assert.equal(fallback.searchParams.get('keyword'),'Dispatch Global Logistics');
+  assert.ok(fallback.searchParams.getAll('networkIds').length>1);
+  assert.equal(withPage(doc,{},()=>submitWca('Dispatch Global Logistics')),true);
+  assert.deepEqual(submitted,['CompanyName','Dispatch Global Logistics','CompanyName']);
+  const idUrl=new URL(searchUrl('WCA','57946','memberid'));
+  assert.equal(idUrl.searchParams.get('searchby'),'ID');
+  assert.ok(idUrl.searchParams.getAll('networkIds').includes('4'));
+  assert.equal(withPage(doc,{},()=>submitWca('57946',false,'memberid')),true);
+  assert.deepEqual(submitted,['ID','57946','CompanyName']);
+});
+
+// Exercise the real worker, with Chrome's transport replaced by a test connection.
+test('reports the loaded Chrome manifest version and waits for the desktop acknowledgment', async()=>{
+  const {readFileSync}=await import('node:fs');
+  const version=JSON.parse(readFileSync(new URL('../extension/manifest.json',import.meta.url),'utf8')).version;
+  const outgoing=[],badges=[];
+  let receive,request;
+  const prev=globalThis.chrome;
+  const port={postMessage:msg=>outgoing.push(msg),onMessage:{addListener:cb=>{receive=cb;}},onDisconnect:{addListener:()=>{}},disconnect:()=>{}};
+  globalThis.chrome={runtime:{getManifest:()=>({version}),connectNative:()=>port,onMessage:{addListener:cb=>{request=cb;}}},storage:{local:{get:async()=>({}),set:async()=>{}}},action:{setBadgeText:arg=>badges.push(arg.text),setBadgeBackgroundColor:()=>{}}};
+  try{
+    await import('../extension/worker.js');
+    await new Promise(resolve=>request({action:'connect'},null,resolve));
+    assert.deepEqual(outgoing[0],{kind:'pulse',extensionVersion:version});
+    receive({ok:true});
+    assert.equal(badges.at(-1),'!');
+    receive({ok:true,extensionVersion:version});
+    assert.equal(badges.at(-1),'ON');
+  }finally{
+    if(request)await new Promise(resolve=>request({action:'disconnect'},null,resolve));
+    globalThis.chrome=prev;
+  }
+});
+
+function fixtureDirectory(source, candidates,{loading=false,empty=false}={}){
+  const jc=source==='JC';
+  const root={...visible,innerText:empty?(jc?'No results found':'Members not found'):'',querySelector:s=>loading&&s.includes('skeleton')?visible:null,
+    querySelectorAll:s=>s==='a[href]'?candidates.map(c=>{
+      const entry={innerText:c.memberId?`${c.name}\nMember ID ${c.memberId}`:c.name,querySelector:()=>({innerText:c.name}),querySelectorAll:()=>[]};
+      return {...visible,href:c.url,closest:()=>entry,querySelector:()=>null};
+    }):[]};
+  return {title:'Member Directory',body:{},querySelector:s=>jc&&s==='.membership-list-content-center-data'?root:!jc&&loading&&s==='#spinner'?visible:null,
+    querySelectorAll:s=>!jc&&s==='#auto_result, #autoresult'?[root]:[]};
+}
+function fixtureProfile(source,name,memberId='',email=''){
+  const main={innerText:name+(memberId?`\nMember ID\n${memberId}`:'')+(email?`\nE-mail: ${email}`:''),
+    querySelector:s=>s.includes('h1')||s.includes('h2')||s==='.company_name .company'?{innerText:name}:s==='#company-description'&&source==='JC'?{innerText:'Air and ocean forwarding'}:null,
+    querySelectorAll:s=>s==='.profile_headline'&&source==='WCA'?[{innerText:'Profile',nextElementSibling:{innerText:'Customs brokerage and air freight'}}]:[]};
+  return {title:name,body:main,querySelector:s=>s.startsWith('.shopLayout')||s.startsWith('#profilepage')?main:null,querySelectorAll:()=>[]};
+}
+
+test('reads the JC profile member ID; a qualifier or stale ID alone cannot identify a company',async()=>{
+  const {verifyProfile,profilePage,jcMemberIds}=await import('../extension/lookup.js');
+  const task={source:'JC',name:'MYCS International Transport & Logistics',memberIds:['156543.0','unknown','156543']};
+  const hit=candidate('https://www.jctrans.com/en/company/07ak2yh/','MYCS International Transport & Logistics (Egypt)');
+  const profile=(name,id)=>withPage(fixtureProfile('JC',name,id),new URL(hit.url),()=>profilePage('JC',hit));
+  assert.deepEqual(jcMemberIds(task),['156543']);
+  assert.equal(new URL(searchUrl('JC','156543','memberid')).searchParams.get('memberid'),'156543');
+  assert.equal(profile(hit.name,'156543').memberId,'156543');
+  assert.equal(verifyProfile(task,hit,profile(hit.name,'156543'),'156543'),true);
+  assert.equal(verifyProfile(task,hit,profile(hit.name,'155000'),'156543'),false);
+  assert.equal(verifyProfile(task,hit,profile('Another International Logistics','156543'),'156543'),false);
+  assert.equal(verifyProfile(task,{...hit,name:'Unrelated Shipping'},profile('Unrelated Shipping','156543'),'156543'),false);
+  assert.equal(verifyProfile(task,hit,profile(hit.name,'')),false);
+  const safe={source:'JC',name:'SAFE TRANS',memberIds:['155161']};
+  assert.equal(verifyProfile(safe,{...hit,name:'SAFE TRANS'},profile('SAFE TRANS','')),true);
+  assert.equal(verifyProfile(safe,{...hit,name:'SAFE TRANS'},profile('SAFE TRANS','155999')),false);
+});
+
+test('cleans query tabs, continues across sites after a company risk flag, and pauses on login',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','setInterval','Date'],now:0});
+  const version=JSON.parse((await import('node:fs')).readFileSync(new URL('../extension/manifest.json',import.meta.url),'utf8')).version, previous=globalThis.chrome;
+  let runtimeMessage, nativeMessage, seq=0, listingReads=0, failClose=false, brokenWcaForm=false, inertWcaForm=false, duplicateContact=false;
+  const offices=[candidate('https://www.wcaworld.com/directory/members/61','Dup Freight (East)'),candidate('https://www.wcaworld.com/directory/members/62','Dup Freight (West)')];
+  const messages=[], tabs=new Map([[90,{id:90,url:"https://example.com/"}],[91,{id:91,url:"https://www.jctrans.com/en/company/"}]]), navigations=[], jcSubmissions=[];
+  const session={outreachOwnedTabs:[91]};
+  const jcModes=new Map();
+  const wca=candidate('https://www.wcaworld.com/Directory/Members/56','Navix Logistics Services','56');
+  const jc=candidate('https://www.jctrans.com/en/company/07ak2yh/','MYCS International Transport & Logistics (Egypt)');
+  const port={postMessage:m=>messages.push(m),onMessage:{addListener:cb=>{nativeMessage=cb;}},onDisconnect:{addListener:()=>{}},disconnect:()=>{}};
+  const tabUpdate=(tabId,href)=>{
+    navigations.push([tabId,new URL(href)]);
+    const old=tabs.get(tabId);
+    tabs.set(tabId,{id:tabId,url:old?.url||'about:blank',pendingUrl:href,next:href,status:'loading'});
+  };
+  const wcaForm=tabId=>{
+    const input={value:'',dispatchEvent:()=>{}};
+    const by={...visible,value:'CountryCode',dispatchEvent:()=>{}};
+    const fields={'#searchby':by,'#keyword':input,'#btn_search':{click:()=>{if(!inertWcaForm)tabUpdate(tabId,`https://www.wcaworld.com/Directory?searchby=CompanyName&keyword=${encodeURIComponent(input.value)}`);}}};
+    return {title:'WCA Directory',body:{},querySelector:s=>s==='#directory-search'?{querySelector:k=>fields[k]}:null,querySelectorAll:()=>[]};
+  };
+  function jcForm(tabId){
+    const mode=jcModes.get(tabId)||{key:'',expanded:false,value:''};
+    jcModes.set(tabId,mode);
+    const placeholder=mode.key==='memberid'?'Please enter Member ID':'Please enter Company Name';
+    const input={...visible,placeholder,value:mode.value,dispatchEvent(){mode.value=this.value;}};
+    const combo={...visible,getAttribute:k=>k==='aria-controls'?'popup':String(mode.expanded),closest:()=>null,click:()=>{mode.expanded=true;}};
+    const option=(key,innerText)=>({...visible,innerText,getAttribute:()=>null,click:()=>{mode.key=key;mode.expanded=false;mode.value='';}});
+    const options=[option('compname','Company Name'),option('memberid','Member ID')];
+    const submit={...visible,click:()=>{
+      jcSubmissions.push([mode.key,mode.value]);
+      tabUpdate(tabId,searchUrl('JC',mode.value,mode.key));
+    }};
+    const box={querySelector:s=>s.includes('right-search')?submit:s.includes('combobox')?combo:{},querySelectorAll:()=>mode.key?[input]:[]};
+    return {title:'JC Freight Forwarder Directory',body:{},querySelector:()=>null,querySelectorAll:s=>s==='.company-search'?[box]:[],getElementById:()=>mode.expanded?{querySelectorAll:()=>options}:null};
+  }
+  function fixture(tabId,fn){
+    const url=new URL(tabs.get(tabId).url);
+    if(url.href===wca.url)return fixtureProfile('WCA',wca.name);
+    if(url.href===offices[0].url)return fixtureProfile('WCA',offices[0].name,'',duplicateContact?'west@example.com':'east@example.com');
+    if(url.href===offices[1].url)return fixtureProfile('WCA',offices[1].name,'','west@example.com');
+    if(url.href===jc.url)return fixtureProfile('JC',jc.name,'156543');
+    if(url.pathname==='/Directory')return url.searchParams.has('keyword')?url.searchParams.get('keyword')==='Nothing Found'?fixtureDirectory('WCA',[],{empty:true}):fixtureDirectory('WCA',url.searchParams.get('keyword')==='Dup Freight'?offices:[wca]):brokenWcaForm?{title:'Member Directory',body:{},querySelector:()=>null,querySelectorAll:()=>[]}:wcaForm(tabId);
+    if(['/en/risk/','/en/login/'].includes(url.pathname))return {title:'Site notice',body:{},querySelectorAll:()=>[]};
+    if(url.searchParams.get('memberid')==='156543')return fixtureDirectory('JC',[jc]);
+    if(url.searchParams.has('compname'))return fixtureDirectory('JC',[jc],{loading:fn.name==='listPage'&&listingReads++===0});
+    if(url.pathname==='/en/company/')return jcForm(tabId);
+    throw Error(`Unexpected page ${url}`);
+  }
+  globalThis.chrome={runtime:{getManifest:()=>({version}),connectNative:()=>port,onMessage:{addListener:cb=>{runtimeMessage=cb;}}},
+    storage:{local:{get:async()=>({}),set:async()=>{}},session:{get:async()=>session,set:async v=>Object.assign(session,v)}},action:{setBadgeText:()=>{},setBadgeBackgroundColor:()=>{}},
+    tabs:{
+      create:async({url})=>{const id=++seq;tabUpdate(id,url);return {id};},
+      update:async(id,{url})=>{if(url)tabUpdate(id,url);},
+      get:async id=>{
+        const tab=tabs.get(id);
+        if(tab.pendingUrl){const {next,...loading}=tab;
+          const url=new URL(next);
+          const term=url.searchParams.get('compname');
+          const href=term==='Gate Test'?'https://www.jctrans.com/en/risk/':term==='Login Test'?'https://www.jctrans.com/en/login/':next;
+          tabs.set(id,{id,url:href,status:'loading'});
+          return loading;
+        }
+        // Chrome may still be loading images when the correct directory is usable.
+        return tab;
+      },
+      remove:async id=>{if(failClose&&id===1){failClose=false;throw Error("Temporary close failure");}tabs.delete(id);}
+    },
+    scripting:{executeScript:async({target:{tabId},func,args})=>[{result:withPage(fixture(tabId,func),new URL(tabs.get(tabId).url),()=>func(...args))}]}
+  };
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  async function run(task){
+    nativeMessage({extensionVersion:version,task:{id:task.id,revision:1,...task}});
+    for(let i=0;i<115;i++){
+      await flush();
+      const result=messages.find(m=>m.kind==='done'&&m.id===task.id);
+      if(result)return result;
+      t.mock.timers.tick(350);
+    }
+    assert.fail(`No result for ${task.name}; navigations: ${navigations.map(([,u])=>u.href).join(', ')}`);
+  }
+  try{
+    await import('../extension/worker.js?multi-company');
+    await new Promise(resolve=>runtimeMessage({action:'connect'},null,resolve));
+    assert.deepEqual([...tabs.keys()],[90]);
+    failClose=true;
+    const one=await run({id:1,source:'WCA',name:wca.name});
+    assert.equal(one.status,'found');
+    assert.match(one.profile.description,/Customs brokerage/);
+    const detailTab=navigations.find(([,url])=>url.href===wca.url)[0];
+    const directoryTab=navigations[0][0];
+    assert.notEqual(directoryTab,detailTab);
+    assert.deepEqual([...tabs.keys()],[90,directoryTab]);
+    assert.deepEqual(session.outreachOwnedTabs,[directoryTab]);
+    t.mock.timers.tick(1250);await flush();
+    assert.deepEqual([...tabs.keys()],[90]);
+    assert.deepEqual(session.outreachOwnedTabs,[]);
+    const two=await run({id:2,source:'JC',name:'MYCS International Transport & Logistics',memberIds:['156543']});
+    assert.equal(two.status,'found');
+    assert.equal(two.profile.url,jc.url);
+    const jcDirectory=navigations.find(([_,u])=>u.searchParams.has('compname'))[0];
+    const jcDetail=navigations.find(([_,u])=>u.href===jc.url)[0];
+    assert.notEqual(jcDirectory,jcDetail);
+    assert.notEqual(jcDirectory,directoryTab);
+    assert.deepEqual([...tabs.keys()],[90]);
+    assert.deepEqual(navigations.filter(([,u])=>u.hostname==='www.jctrans.com'&&(u.search||u.pathname!=='/en/company/')).map(([id,u])=>[id,u.searchParams.get('memberid')||u.searchParams.get('compname')||u.pathname]),[
+      [jcDirectory,'MYCS International Transport & Logistics'],[jcDirectory,'MYCS International Transport'],[jcDirectory,'156543'],[jcDetail,'/en/company/07ak2yh/']
+    ]);
+    assert.deepEqual(jcSubmissions,[['compname','MYCS International Transport & Logistics'],['compname','MYCS International Transport'],['memberid','156543']]);
+    const gate=await run({id:3,source:'JC',name:'Gate Test',memberIds:['156543']});
+    assert.equal(gate.status,'restricted',gate.note);
+    assert.match(gate.note,/风险/);
+    assert.deepEqual([...tabs.keys()],[90]);
+    assert.equal(navigations.at(-1)[1].searchParams.get('compname'),'Gate Test');
+    brokenWcaForm=true;
+    const next=await run({id:4,source:'WCA',name:wca.name});
+    assert.equal(next.status,'found');
+    assert.ok(navigations.some(([,url])=>url.searchParams.getAll('networkIds').length>1));
+    const login=await run({id:5,source:'JC',name:'Login Test'});
+    assert.equal(login.status,'pause');
+    assert.match(login.note,/登录/);
+    assert.deepEqual([...tabs.keys()],[90]);
+    assert.deepEqual(session.outreachOwnedTabs,[]);
+    brokenWcaForm=false;inertWcaForm=true;
+    const stalled=await run({id:6,source:'WCA',name:wca.name});
+    assert.equal(stalled.status,'found');
+    assert.ok(navigations.at(-2)[1].searchParams.has('networkIds'));
+    inertWcaForm=false;
+    const beforeOffices=navigations.length;
+    const match=await run({id:7,source:'WCA',name:'Dup Freight',contacts:{emails:['WEST@EXAMPLE.COM']}});
+    assert.equal(match.status,'found');
+    assert.equal(match.profile.url,offices[1].url);
+    const visited=navigations.slice(beforeOffices).filter(([,u])=>u.pathname.startsWith('/directory/members/'));
+    assert.deepEqual(visited.map(([,u])=>u.href),offices.map(o=>o.url));
+    assert.equal(new Set(visited.map(([id])=>id)).size,1);
+    duplicateContact=true;
+    const ambiguous=await run({id:8,source:'WCA',name:'Dup Freight',contacts:{emails:['WEST@EXAMPLE.COM']}});
+    assert.equal(ambiguous.status,'review');
+    assert.match(ambiguous.note,/多个详情有相同联系方式/);
+    const empty=await run({id:9,source:'WCA',name:'Nothing Found'});
+    assert.equal(empty.status,'missing');
+    assert.deepEqual([...tabs.keys()],[90]);
+  }finally{
+    if(runtimeMessage)await new Promise(resolve=>runtimeMessage({action:'disconnect'},null,resolve));
+    globalThis.chrome=previous;
+  }
+  assert.deepEqual([...tabs.keys()],[90]);
+});
+
+
+test('uses JC profile data only when the embedded company UID matches the detail URL',()=>{
+  const candidate={name:'Example Forwarding',uid:'example1'};
+  const loc=new URL('https://www.jctrans.com/en/company/example1/');
+  // Reduced copy of the structure used by JCtrans: pinia.shop.shopInfo.
+  const form=['', {pinia:2}, ['Reactive',3], {shop:4}, {shopInfo:5},
+    {compUid:6,nameEn:7,memberCode:8,profile:9,countryNameEn:10,violationStatus:11},
+    'example1','Example Forwarding','153887','Air and ocean forwarding','Egypt','0'];
+  const root={querySelector:()=>null,querySelectorAll:()=>[]};
+  const doc={body:root,querySelector:s=>s.includes('__NUXT_DATA__')?{textContent:JSON.stringify(form)}:null};
+  const read=()=>withPage(doc,loc,()=>profilePage('JC',candidate));
+  const found=read();
+  assert.equal(found.memberId,'153887');
+  assert.equal(found.profile.description,'Air and ocean forwarding');
+  assert.equal(found.profile.country,'Egypt');
+  form[11]='2';
+  assert.match(read().profile.notice,/风险/);
+  assert.equal(read().profile.description,'Air and ocean forwarding');
+  assert.equal(verifyProfile({source:'JC',name:candidate.name},candidate,read()),true);
+  form[9]='Company risk warning. Transactions at your own risk.';
+  assert.equal(read().profile,undefined);
+  assert.equal(read().risk,true);
+  form[6]='different1';
+  assert.equal(read().profile,undefined);
+});
+
+
+test('uses identified JC non-member details with public profile text, never just the banner',()=>{
+  const candidate={name:'Example Forwarding',uid:'example1'}, task={source:'JC',name:candidate.name,memberIds:['123456']};
+  const url=new URL('https://www.jctrans.com/en/company/example1/');
+  const header={innerText:candidate.name};
+  let body='It is NOT a JCtrans member\nAir freight and customs brokerage from Cairo.';
+  const root={innerText:'It is NOT a JCtrans member',querySelector:s=>s.includes('#company-description')?{innerText:body}:s.includes('h1')?header:null,querySelectorAll:()=>[]};
+  const doc={body:root,querySelector:()=>null};
+  const get=()=>withPage(doc,url,()=>profilePage('JC',candidate));
+  const p=get();
+  assert.equal(p.nonMember,true);
+  assert.equal(p.profile.description,'Air freight and customs brokerage from Cairo.');
+  assert.equal(verifyProfile(task,candidate,p,'123456'),true);
+  assert.equal(verifyProfile(task,candidate,{...p,actualName:'A different company'},'123456'),false);
+  assert.equal(verifyProfile(task,candidate,{...p,actualName:''},'123456'),false);
+  body='It is NOT a JCtrans member';
+  assert.equal(get().profile,undefined);
+});
+
+
+test('contact evidence matches an entire email or phone, never a domain or a short tail',()=>{
+  assert.equal(matchingContact({emails:['A.person@example.com; Sales@example.net']},{emails:['sales@example.net']}),'邮箱');
+  assert.equal(matchingContact({emails:['a@example.com']},{emails:['b@example.com']}),'');
+  assert.equal(matchingContact({phones:['0020 101-234-5678']},{phones:['01012345678']}),'电话');
+  assert.equal(matchingContact({phones:['+20 101-234-5678']},{phones:['+44 101-234-5678']}),'');
+  assert.equal(matchingContact({phones:['+20 101-234-5678']},{phones:['12345678']}),'');
+});
+
+
+test('fuzzy candidates require exact evidence from the detail page',()=>{
+  const name='Meredian Freight Logistics';
+  const entry={name:'Meridian Freight Logistics',url:'https://www.elitegln.com/directory/members/12345'};
+  const page={actualName:entry.name,memberId:'12345',websites:['https://www.meridian.example']};
+  const task={source:'WCA',name,websites:['meridian.example']};
+  assert.deepEqual(fuzzyTerms(name,[name]),['Meredian Freight','Meredian']);
+  assert.equal(fuzzyName(name,entry.name),true);
+  assert.equal(fuzzyName(name,'Some Other Freight Logistics'),false);
+  assert.equal(verifyContactProfile(task,entry,page,'',true),'官网');
+  assert.equal(verifyContactProfile({...task,websites:[],memberIds:['12345']},entry,page,'12345',true),'会员号');
+  assert.equal(verifyContactProfile({...task,websites:['different.example']},entry,page,'',true),'');
+  assert.equal(verifyContactProfile(task,entry,page),'');
+});

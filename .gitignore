@@ -1,0 +1,9 @@
+node_modules/
+dist/
+releases/
+src-tauri/target/
+src-tauri/gen/
+.env*
+.secrets/
+*.sqlite*
+*.pem
