@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CHIMON 开发信工作台",
-  "version": "0.1.10",
+  "version": "0.1.13",
   "description": "读取已登录的 JCtrans / WCA 公司资料并交给本机工作台。",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA85HIwrXblQGVGboNnFZe+e8cZQ/ztaZt8nz2w9U6Sd4d74ZBsaDc4KOYOYdjpvv0Qf6oRvZa+nVOPP83hQz4u15f6uw3ap4omMBORjiisriw98jx7wx14GGduvXonBLE1tyeOOBY3fwYnZ6UMisOvJ1f9vlTVTi34bbSXtxOs0rXWRsPN353aJC2iO+CPzo/uJP7aoxo5w3qKbN+PIgyKy/nmGy7ogg+qTionSN7UDyIQmZPiWoSgvqF0oKydoXqmYglplCf9M7ynUUgBEst4G8qXb8XfiJ5auKRxw2oE+9amSusXHKxD5eLzt78yqEEt6iu4Gov88Jpwm0J0M4khwIDAQAB",
   "permissions": [

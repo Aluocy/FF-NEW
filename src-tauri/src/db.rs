@@ -1,4 +1,5 @@
 use crate::{Result, err, home, workbook};
+pub mod rounds;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -34,6 +35,8 @@ CREATE TABLE IF NOT EXISTS browser_clients(version TEXT PRIMARY KEY,seen INTEGER
 CREATE TABLE IF NOT EXISTS lookup_health(job INTEGER NOT NULL REFERENCES jobs(id),source TEXT NOT NULL,streak INTEGER NOT NULL, PRIMARY KEY(job,source));
 CREATE TABLE IF NOT EXISTS queue_settings(id INTEGER PRIMARY KEY CHECK(id=1), concurrency INTEGER NOT NULL CHECK(concurrency BETWEEN 1 AND 5));
 INSERT OR IGNORE INTO queue_settings VALUES(1,1);
+CREATE TABLE IF NOT EXISTS lookup_protection(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),threshold INTEGER NOT NULL CHECK(threshold BETWEEN 1 AND 999));
+INSERT OR IGNORE INTO lookup_protection VALUES(1,1,3);
 CREATE TABLE IF NOT EXISTS regeneration_queue(seq INTEGER PRIMARY KEY, job INTEGER NOT NULL REFERENCES jobs(id), company INTEGER NOT NULL REFERENCES companies(id), UNIQUE(job,company));
 "#).map_err(err)?;
     for (name, definition) in [
@@ -78,9 +81,49 @@ CREATE TABLE IF NOT EXISTS regeneration_queue(seq INTEGER PRIMARY KEY, job INTEG
         )
         .map_err(err)?;
     }
+    rounds::initialize(&tx)?;
     tx.commit().map_err(err)?;
     Ok(())
 }
+#[derive(Serialize)]
+pub struct LookupProtection {
+    pub enabled: bool,
+    pub threshold: u32,
+}
+fn read_lookup_protection(c: &Connection) -> Result<LookupProtection> {
+    c.query_row(
+        "SELECT enabled,threshold FROM lookup_protection WHERE id=1",
+        [],
+        |r| {
+            Ok(LookupProtection {
+                enabled: r.get(0)?,
+                threshold: r.get(1)?,
+            })
+        },
+    )
+    .map_err(err)
+}
+pub fn lookup_protection() -> Result<LookupProtection> {
+    read_lookup_protection(&open()?)
+}
+pub fn set_lookup_protection(enabled: bool, threshold: u32) -> Result<()> {
+    if !(1..=999).contains(&threshold) {
+        return Err("连续异常家数须为 1 至 999 的整数。".into());
+    }
+    let mut c = open()?;
+    let tx = c
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(err)?;
+    let changed = tx.execute(
+        "UPDATE lookup_protection SET enabled=?1,threshold=?2 WHERE id=1 AND (enabled<>?1 OR threshold<>?2)",
+        params![enabled, threshold],
+    ).map_err(err)?;
+    if changed > 0 {
+        tx.execute("DELETE FROM lookup_health", []).map_err(err)?;
+    }
+    tx.commit().map_err(err)
+}
+
 pub const MAX_CONCURRENCY: usize = 5;
 pub fn concurrency() -> Result<usize> {
     open()?
@@ -104,7 +147,16 @@ pub fn set_concurrency(value: usize) -> Result<()> {
     Ok(())
 }
 pub fn recover() -> Result<()> {
-    open()?.execute_batch("BEGIN IMMEDIATE; UPDATE jobs SET status='paused',run_note='程序已重启；已保存的结果保留，点击继续处理可恢复。' WHERE status IN ('running','scoped_running','queued_running','guarded_running'); UPDATE companies SET status=CASE WHEN profile IS NULL THEN 'pending' ELSE 'ready' END,lease=0,revision=revision+1 WHERE status IN ('searching','generating'); COMMIT;").map_err(err)
+    suspend("程序已重启；已保存的结果保留，点击继续处理可恢复。")
+}
+pub fn suspend(note: &str) -> Result<()> {
+    let mut c = open()?;
+    let tx = c
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(err)?;
+    tx.execute("UPDATE jobs SET status='paused',run_note=? WHERE status IN ('running','scoped_running','queued_running','guarded_running','rounds_running')",[note]).map_err(err)?;
+    tx.execute("UPDATE companies SET status=CASE WHEN profile IS NULL THEN 'pending' ELSE 'ready' END,lease=0,revision=revision+1 WHERE status IN ('searching','generating')",[]).map_err(err)?;
+    tx.commit().map_err(err)
 }
 fn db_path(p: &Path) -> String {
     p.to_string_lossy().into_owned()
@@ -121,10 +173,21 @@ struct Group {
 fn compact(a: BTreeSet<String>) -> String {
     serde_json::to_string(&a).unwrap_or_else(|_| "[]".into())
 }
+#[cfg(test)]
 pub fn import(
     path: &Path,
     sheet: &str,
     template: &str,
+    routes: &str,
+    mapping: workbook::Columns,
+) -> Result<i64> {
+    import_named(path, sheet, template, "示例模板", routes, mapping)
+}
+pub fn import_named(
+    path: &Path,
+    sheet: &str,
+    template: &str,
+    template_name: &str,
     routes: &str,
     mapping: workbook::Columns,
 ) -> Result<i64> {
@@ -217,11 +280,12 @@ pub fn import(
                 .map_err(err)?;
         }
     }
+    rounds::insert_first(&tx, id, template_name, template)?;
     refresh(&tx, id)?;
     tx.commit().map_err(err)?;
     Ok(id)
 }
-const JOBS: &str = "SELECT j.id,j.name,j.sheet,CASE j.status WHEN 'guarded_running' THEN 'running' ELSE j.status END,COUNT(c.id),COALESCE(SUM(c.row_count),0),
+const JOBS: &str = "SELECT j.id,j.name,j.sheet,CASE j.status WHEN 'rounds_running' THEN 'running' ELSE j.status END,COUNT(c.id),COALESCE(SUM(c.row_count),0),
     SUM(c.body<>'' AND c.subject<>''),SUM(c.status='missing'),SUM(c.status='review'),SUM(c.status IN ('searching','generating') AND c.lease>unixepoch()),
     j.created,CASE WHEN j.remaining>0 AND j.run_mode<>'' THEN COALESCE((SELECT i.position FROM run_items i WHERE i.job=j.id AND NOT i.finished ORDER BY CASE WHEN i.queue_order>0 THEN i.queue_order ELSE i.position END LIMIT 1),0)
     ELSE COALESCE((SELECT x.first_row FROM companies x WHERE x.job=j.id AND x.status IN ('pending','searching','ready','generating') ORDER BY x.first_row LIMIT 1),0) END,
@@ -371,14 +435,19 @@ pub struct Company {
     note: String,
     profile: Option<Profile>,
     queued: bool,
+    round_failed: bool,
+    prior_round: Option<i64>,
 }
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Detail {
     job: Job,
     companies: Vec<Company>,
     matched: i64,
     offset: usize,
+    round_overview: rounds::Overview,
 }
+#[cfg(test)]
 pub fn detail(
     id: i64,
     offset: usize,
@@ -386,7 +455,29 @@ pub fn detail(
     search: &str,
     page_size: usize,
 ) -> Result<Detail> {
+    detail_round(id, offset, filter, search, page_size, None)
+}
+pub fn detail_round(
+    id: i64,
+    offset: usize,
+    filter: &str,
+    search: &str,
+    page_size: usize,
+    number: Option<i64>,
+) -> Result<Detail> {
     let c = open()?;
+    let tx = c.unchecked_transaction().map_err(err)?;
+    let c = &tx;
+    let current = rounds::current(c, id)?;
+    let historical = number.filter(|n| *n != current);
+    if let Some(number) = historical {
+        rounds::check_round(c, id, number)?;
+    }
+    let projection = if historical.is_some() {
+        "WITH companies AS (SELECT c.id,c.job,c.name,c.company_key,c.first_row,c.row_count,c.sources,CASE WHEN d.status='failed' THEN 'review' WHEN d.status='done' THEN 'done' ELSE 'pending' END AS status,COALESCE(d.body,'') AS body,COALESCE(d.subject,'') AS subject,COALESCE(d.note,'') AS note,c.profile FROM main.companies c LEFT JOIN company_drafts d ON d.job=c.job AND d.company=c.id AND d.round=?6)"
+    } else {
+        ""
+    };
     let job = c
         .query_row(&format!("{JOBS} WHERE j.id=? GROUP BY j.id"), [id], job)
         .map_err(err)?;
@@ -399,8 +490,8 @@ pub fn detail(
     };
     let matched: i64 = c
         .query_row(
-            &format!("SELECT COUNT(*){condition}"),
-            params![id, f, needle],
+            &format!("{projection} SELECT COUNT(*){condition} AND (?6 IS NULL OR ?6>0)"),
+            params![id, f, needle, 0, 0, historical],
             |r| r.get(0),
         )
         .map_err(err)?;
@@ -413,11 +504,13 @@ pub fn detail(
     let offset = (offset / size * size).min(last);
     let mut s = c
         .prepare(&format!(
-            "SELECT {COMPANY_FIELDS}{condition} ORDER BY first_row LIMIT ?5 OFFSET ?4"
+            "{projection} SELECT {COMPANY_FIELDS}{condition} AND (?6 IS NULL OR ?6>0) ORDER BY first_row LIMIT ?5 OFFSET ?4"
         ))
         .map_err(err)?;
     let companies = s
-        .query_map(params![id, f, needle, offset, size], |r| company_row(r))
+        .query_map(params![id, f, needle, offset, size, historical], |r| {
+            company_row(r)
+        })
         .map_err(err)?
         .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(err)?;
@@ -426,10 +519,13 @@ pub fn detail(
         companies,
         matched,
         offset,
+        round_overview: rounds::overview_in(c, id)?,
     })
 }
 const COMPANY_FIELDS: &str = "id,name,first_row,row_count,sources,status,body,subject,note,profile,
-    (EXISTS(SELECT 1 FROM regeneration_queue q WHERE q.job=companies.job AND q.company=companies.id) OR EXISTS(SELECT 1 FROM run_items i JOIN jobs j ON j.id=i.job WHERE i.job=companies.job AND i.company=companies.id AND NOT i.finished AND j.run_mode IN ('selected','single')))";
+    (EXISTS(SELECT 1 FROM regeneration_queue q WHERE q.job=companies.job AND q.company=companies.id) OR EXISTS(SELECT 1 FROM run_items i JOIN jobs j ON j.id=i.job WHERE i.job=companies.job AND i.company=companies.id AND NOT i.finished AND j.run_mode IN ('selected','single'))),
+    EXISTS(SELECT 1 FROM company_drafts d JOIN writing_settings w ON w.job=d.job WHERE d.job=companies.job AND d.company=companies.id AND d.round=w.current_round AND d.status='failed'),
+    (SELECT max(d.round) FROM company_drafts d JOIN writing_settings w ON w.job=d.job WHERE d.job=companies.job AND d.company=companies.id AND d.round<w.current_round AND d.body<>'' AND d.subject<>'')";
 fn company_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Company> {
     Ok(Company {
         id: r.get(0)?,
@@ -445,6 +541,8 @@ fn company_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Company> {
             .get::<_, Option<String>>(9)?
             .and_then(|s| serde_json::from_str(&s).ok()),
         queued: r.get(10)?,
+        round_failed: r.get(11)?,
+        prior_round: r.get(12)?,
     })
 }
 pub fn company_detail(job: i64, company: i64) -> Result<Company> {
@@ -458,18 +556,19 @@ pub fn company_detail(job: i64, company: i64) -> Result<Company> {
 }
 fn refresh(c: &Connection, id: i64) -> Result<()> {
     // A trial is a hard stop, even if the user queued regeneration during the trial.
-    if c.query_row("SELECT status='guarded_running' AND remaining=0 AND run_mode NOT IN ('','trial') FROM jobs WHERE id=?",[id],|r|r.get::<_,bool>(0)).map_err(err)? && start_regeneration_queue(c,id)? {
+    if c.query_row("SELECT status='rounds_running' AND remaining=0 AND run_mode NOT IN ('','trial','failed') FROM jobs WHERE id=?",[id],|r|r.get::<_,bool>(0)).map_err(err)? && start_regeneration_queue(c,id)? {
         return Ok(());
     }
     c.execute("UPDATE jobs SET status=CASE WHEN EXISTS(SELECT 1 FROM companies WHERE job=?1 AND status='review') THEN 'review' ELSE 'done' END WHERE id=?1 AND NOT (run_mode<>'' AND remaining>0) AND NOT EXISTS(SELECT 1 FROM companies WHERE job=?1 AND status IN ('pending','searching','ready','generating'))",[id]).map_err(err)?;
-    c.execute("UPDATE jobs SET status=CASE WHEN status='guarded_running' THEN 'paused' ELSE status END, run_note=CASE run_mode
-       WHEN 'trial' THEN CASE WHEN status='guarded_running' THEN '本轮试跑已完成；点击继续处理可处理剩余公司。' ELSE '本轮试跑已完成。' END
+    c.execute("UPDATE jobs SET status=CASE WHEN status='rounds_running' THEN 'paused' ELSE status END, run_note=CASE run_mode
+       WHEN 'trial' THEN CASE WHEN status='rounds_running' THEN '本轮试跑已完成；点击继续处理可处理剩余公司。' ELSE '本轮试跑已完成。' END
        WHEN 'all' THEN '整表重新生成已完成。'
+       WHEN 'failed' THEN '本轮失败项已重跑。'
        WHEN 'single' THEN '单家公司重新生成已完成。'
        WHEN 'selected' THEN '选中公司的重新生成已完成。'
        WHEN 'review_continue' THEN '待复核重跑及后续处理已完成。仍未生成的公司请查看原因。'
-       ELSE CASE WHEN status='guarded_running' THEN '本轮范围已处理；可调整起始行，处理其他公司。' ELSE '本轮处理已完成。' END END
-       WHERE id=? AND run_mode<>'' AND run_total>0 AND remaining=0 AND (status='guarded_running' OR run_note='')",[id]).map_err(err)?;
+       ELSE CASE WHEN status='rounds_running' THEN '本轮范围已处理；可调整起始行，处理其他公司。' ELSE '本轮处理已完成。' END END
+       WHERE id=? AND run_mode<>'' AND run_total>0 AND remaining=0 AND (status='rounds_running' OR run_note='')",[id]).map_err(err)?;
     Ok(())
 }
 fn complete(c: &Connection, job: i64, company: i64, failure: bool) -> Result<()> {
@@ -480,6 +579,7 @@ fn complete(c: &Connection, job: i64, company: i64, failure: bool) -> Result<()>
         )
         .map_err(err)?;
     if changed > 0 {
+        rounds::record(c, job, company, failure)?;
         c.execute(
             "UPDATE jobs SET remaining=max(remaining-1,0),run_failures=run_failures+? WHERE id=?",
             params![failure, job],
@@ -491,7 +591,7 @@ fn complete(c: &Connection, job: i64, company: i64, failure: bool) -> Result<()>
 pub fn pause(id: i64) -> Result<()> {
     open()?
         .execute(
-            "UPDATE jobs SET status='paused',run_note='已手动暂停。已开始的公司可以完成并保存，再继续可恢复。' WHERE id=? AND status='guarded_running'",
+            "UPDATE jobs SET status='paused',run_note='已手动暂停。已开始的公司可以完成并保存，再继续可恢复。' WHERE id=? AND status='rounds_running'",
             [id],
         )
         .map_err(err)?;
@@ -503,7 +603,7 @@ pub fn stop(id: i64) -> Result<()> {
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(err)?;
     tx.execute(
-        "UPDATE jobs SET status='stopped',run_note='已结束运行。已生成的正文和标题保留，点击继续处理可处理剩余公司。' WHERE id=? AND status IN ('guarded_running','paused')",
+        "UPDATE jobs SET status='stopped',run_note='已结束运行。已生成的正文和标题保留，点击继续处理可处理剩余公司。' WHERE id=? AND status IN ('rounds_running','paused')",
         [id],
     )
     .map_err(err)?;
@@ -520,7 +620,7 @@ pub fn retry_lookups(id: i64) -> Result<usize> {
         .map_err(err)?;
     if matches!(
         running.as_str(),
-        "running" | "scoped_running" | "queued_running" | "guarded_running"
+        "running" | "scoped_running" | "queued_running" | "rounds_running"
     ) {
         return Err("请先暂停或结束运行".into());
     }
@@ -543,14 +643,15 @@ fn clear_run(c: &Connection, id: i64) -> Result<()> {
     c.execute("UPDATE jobs SET run_mode='',remaining=0,run_total=0,run_failures=0,trial_total=0,run_note='' WHERE id=?",[id]).map_err(err)?;
     Ok(())
 }
-// Distinguish these runs from both older bridge protocols. A Chrome port
-// that has not reconnected must not claim items from the concurrent queue.
+// Older native hosts do not save per-round history. A Chrome port that
+// has not reconnected must not claim items from this queue.
 fn activate(c: &Connection, id: i64) -> Result<()> {
-    c.execute("UPDATE jobs SET status='paused',run_note='已切换到另一个任务。' WHERE status IN ('running','scoped_running','queued_running','guarded_running') AND id<>?", [id]).map_err(err)?;
+    rounds::freeze(c, id)?;
+    c.execute("UPDATE jobs SET status='paused',run_note='已切换到另一个任务。' WHERE status IN ('running','scoped_running','queued_running','rounds_running') AND id<>?", [id]).map_err(err)?;
     c.execute("DELETE FROM lookup_health WHERE job=?", [id])
         .map_err(err)?;
     c.execute(
-        "UPDATE jobs SET status='guarded_running',run_note='' WHERE id=?",
+        "UPDATE jobs SET status='rounds_running',run_note='' WHERE id=?",
         [id],
     )
     .map_err(err)?;
@@ -573,7 +674,7 @@ pub fn run(id: i64, limit: usize, start_row: Option<usize>) -> Result<()> {
         "SELECT status,run_mode,remaining,start_row, CASE WHEN first_data_row>0 THEN first_data_row ELSE (SELECT min(row_no) FROM rows WHERE job=?1) END, (SELECT max(row_no) FROM rows WHERE job=?1) FROM jobs WHERE id=?1",[id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?))).map_err(err)?;
     if matches!(
         status.as_str(),
-        "running" | "scoped_running" | "queued_running" | "guarded_running"
+        "running" | "scoped_running" | "queued_running" | "rounds_running"
     ) {
         return Err("任务正在运行，无需重复点击。".into());
     }
@@ -643,7 +744,7 @@ pub fn retry_review_and_continue(id: i64) -> Result<usize> {
         .map_err(err)?;
     if matches!(
         status.as_str(),
-        "running" | "scoped_running" | "queued_running" | "guarded_running"
+        "running" | "scoped_running" | "queued_running" | "rounds_running"
     ) {
         return Err("请先暂停或结束当前运行。".into());
     }
@@ -678,7 +779,14 @@ pub fn retry_review_and_continue(id: i64) -> Result<usize> {
     tx.commit().map_err(err)?;
     Ok(total)
 }
+#[cfg(test)]
 pub fn regenerate_all(id: i64) -> Result<()> {
+    run_round(id, "all", None).map(|_| ())
+}
+pub fn run_round(id: i64, mode: &str, next: Option<rounds::Next>) -> Result<usize> {
+    if !matches!(mode, "all" | "failed" | "next") || (mode == "next") != next.is_some() {
+        return Err("生成方式无效。".into());
+    }
     let mut c = open()?;
     let tx = c
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -688,26 +796,35 @@ pub fn regenerate_all(id: i64) -> Result<()> {
         .map_err(err)?;
     if matches!(
         status.as_str(),
-        "running" | "scoped_running" | "queued_running" | "guarded_running"
+        "running" | "scoped_running" | "queued_running" | "rounds_running"
     ) {
         return Err("请先暂停或结束当前运行。".into());
     }
     can_replace(&tx, id)?;
     clear_run(&tx, id)?;
-    let total=tx.execute("INSERT INTO run_items(job,company,position,prepared) SELECT job,id,first_row,0 FROM companies WHERE job=?",[id]).map_err(err)?;
-    if total == 0 {
-        return Err("没有可以重新生成的公司。".into());
+    if let Some(next) = next {
+        rounds::start_next(&tx, id, next)?;
     }
-    // A full regeneration already includes every explicitly waiting company.
-    tx.execute("DELETE FROM regeneration_queue WHERE job=?", [id])
-        .map_err(err)?;
+    let total=tx.execute("INSERT INTO run_items(job,company,position,prepared) SELECT c.job,c.id,c.first_row,0 FROM companies c JOIN writing_settings w ON w.job=c.job WHERE c.job=?1 AND (NOT ?2 OR EXISTS(SELECT 1 FROM company_drafts d WHERE d.job=c.job AND d.company=c.id AND d.round=w.current_round AND d.status='failed'))",params![id,mode=="failed"]).map_err(err)?;
+    if total == 0 {
+        return Err(if mode == "failed" {
+            "本轮没有失败公司。"
+        } else {
+            "没有可以重新生成的公司。"
+        }
+        .into());
+    }
+    // A new batch owns the selected companies. Keep other queued items for
+    // explicit execution after a failed-only run.
+    tx.execute("DELETE FROM regeneration_queue WHERE job=?1 AND company IN (SELECT company FROM run_items WHERE job=?1)",[id]).map_err(err)?;
     tx.execute(
-        "UPDATE jobs SET run_mode='all',remaining=?1,run_total=?1 WHERE id=?2",
-        params![total, id],
+        "UPDATE jobs SET run_mode=?1,remaining=?2,run_total=?2 WHERE id=?3",
+        params![if mode == "failed" { "failed" } else { "all" }, total, id],
     )
     .map_err(err)?;
     activate(&tx, id)?;
-    tx.commit().map_err(err)
+    tx.commit().map_err(err)?;
+    Ok(total)
 }
 fn start_regeneration_queue(c: &Connection, id: i64) -> Result<bool> {
     let waiting: bool = c
@@ -764,7 +881,7 @@ pub fn enqueue_regeneration(id: i64, companies: &[i64]) -> Result<Enqueued> {
       ORDER BY c.first_row",params![id,selection]).map_err(err)?;
     let active = matches!(
         status.as_str(),
-        "running" | "scoped_running" | "queued_running" | "guarded_running"
+        "running" | "scoped_running" | "queued_running" | "rounds_running"
     );
     let started = if !active && (remaining == 0 || mode.is_empty()) && added > 0 {
         can_replace(&tx, id)?;
@@ -789,7 +906,7 @@ pub fn run_queued(id: i64) -> Result<()> {
         .map_err(err)?;
     if matches!(
         status.as_str(),
-        "running" | "scoped_running" | "queued_running" | "guarded_running"
+        "running" | "scoped_running" | "queued_running" | "rounds_running"
     ) || (!matches!(mode.as_str(), "" | "normal") && remaining > 0)
     {
         return Err("请先完成当前批次，再启动排队的重新生成。".into());
@@ -802,7 +919,7 @@ pub fn run_queued(id: i64) -> Result<()> {
 }
 pub fn retry(id: i64, company: i64) -> Result<()> {
     let c = open()?;
-    let n=c.execute("UPDATE companies SET status=CASE WHEN profile IS NULL THEN 'pending' ELSE 'ready' END,stage=CASE WHEN profile IS NULL THEN 0 ELSE stage END,note='',lease=0,revision=revision+1 WHERE job=? AND id=? AND status IN ('review','missing') AND EXISTS(SELECT 1 FROM jobs WHERE jobs.id=companies.job AND status<>'guarded_running')",params![id,company]).map_err(err)?;
+    let n=c.execute("UPDATE companies SET status=CASE WHEN profile IS NULL THEN 'pending' ELSE 'ready' END,stage=CASE WHEN profile IS NULL THEN 0 ELSE stage END,note='',lease=0,revision=revision+1 WHERE job=? AND id=? AND status IN ('review','missing') AND EXISTS(SELECT 1 FROM jobs WHERE jobs.id=companies.job AND status<>'rounds_running')",params![id,company]).map_err(err)?;
     if n == 0 {
         return Err("请先暂停或结束运行，再重新排队。".into());
     }
@@ -817,7 +934,7 @@ pub fn manual(id: i64, company: i64, p: Profile) -> Result<()> {
     let source = p.source.clone();
     let data = serde_json::to_string(&p.validate(&source)?).map_err(err)?;
     let c = open()?;
-    let n=c.execute("UPDATE companies SET profile=?,status='ready',lease=0,revision=revision+1,note='' WHERE job=? AND id=? AND status IN ('pending','review','missing','ready') AND instr(sources,?)>0 AND EXISTS(SELECT 1 FROM jobs WHERE jobs.id=companies.job AND status<>'guarded_running')",params![data,id,company,source]).map_err(err)?;
+    let n=c.execute("UPDATE companies SET profile=?,status='ready',lease=0,revision=revision+1,note='' WHERE job=? AND id=? AND status IN ('pending','review','missing','ready') AND instr(sources,?)>0 AND EXISTS(SELECT 1 FROM jobs WHERE jobs.id=companies.job AND status<>'rounds_running')",params![data,id,company,source]).map_err(err)?;
     if n == 0 {
         return Err("当前公司状态或所选来源不允许录入".into());
     }
@@ -900,7 +1017,7 @@ pub fn browser_heartbeat(version: &str, connected: bool) -> Result<()> {
 // the same Chrome tabs and login session are shared by the whole installation.
 const WINDOW: &str = "WITH slots AS (SELECT concurrency FROM queue_settings WHERE id=1),
     windowed AS (SELECT i.company,i.prepared,i.position,CASE WHEN i.queue_order>0 THEN i.queue_order ELSE i.position END AS ord
-    FROM jobs j JOIN run_items i ON j.id=i.job WHERE j.status='guarded_running' AND j.remaining>0 AND NOT i.finished
+    FROM jobs j JOIN run_items i ON j.id=i.job WHERE j.status='rounds_running' AND j.remaining>0 AND NOT i.finished
     AND (j.run_mode<>'review_continue' OR i.queue_order<=1048576 OR NOT EXISTS(SELECT 1 FROM run_items prior WHERE prior.job=j.id AND NOT prior.finished AND prior.queue_order<=1048576))
     ORDER BY ord LIMIT (SELECT concurrency FROM slots)),
     busy AS (SELECT count(*) AS occupied,COALESCE(SUM(status='searching'),0) AS browsing FROM companies c
@@ -957,7 +1074,7 @@ pub fn renew_generation(id: i64, revision: i64) -> Result<bool> {
 pub fn pause_running(note: &str) -> Result<()> {
     open()?
         .execute(
-            "UPDATE jobs SET status='paused',run_note=? WHERE status='guarded_running'",
+            "UPDATE jobs SET status='paused',run_note=? WHERE status='rounds_running'",
             [note],
         )
         .map_err(err)?;
@@ -984,14 +1101,16 @@ pub fn found(result: SearchResult) -> Result<()> {
     let note: String = result.note.chars().take(700).collect();
     let fallback = sources.split(',').nth(stage + 1);
     let mut kind = result.status.as_str();
-    let mut site_pause = false;
+    let mut site_pause = None;
     if kind == "technical" {
-        let streak: u32=t.query_row("INSERT INTO lookup_health VALUES(?1,?2,1) ON CONFLICT(job,source) DO UPDATE SET streak=streak+1 RETURNING streak",params![job,source],|r|r.get(0)).map_err(err)?;
-        if streak >= 3 {
-            kind = "pause";
-            site_pause = true;
-        } else {
-            kind = "review";
+        kind = "review";
+        let protection = read_lookup_protection(&t)?;
+        if protection.enabled {
+            let streak: u32=t.query_row("INSERT INTO lookup_health VALUES(?1,?2,1) ON CONFLICT(job,source) DO UPDATE SET streak=streak+1 RETURNING streak",params![job,source],|r|r.get(0)).map_err(err)?;
+            if streak >= protection.threshold {
+                kind = "pause";
+                site_pause = Some(streak);
+            }
         }
     } else if kind != "pause" {
         t.execute(
@@ -1000,9 +1119,9 @@ pub fn found(result: SearchResult) -> Result<()> {
         )
         .map_err(err)?;
     }
-    let note = if site_pause {
+    let note = if let Some(streak) = site_pause {
         format!(
-            "{source} 连续 3 家网页查询异常。请在 Chrome 手动确认可正常搜索后，再继续处理。最近一次：{note}"
+            "{source} 连续 {streak} 家网页查询异常。请在 Chrome 手动确认可正常搜索后，再继续处理。最近一次：{note}"
         )
     } else {
         note
@@ -1118,17 +1237,41 @@ pub struct Generation {
     pub profile: Profile,
     pub template: String,
     pub routes: String,
+    pub rules: crate::writing::Rules,
+    pub requirement: String,
+    pub prior_drafts: Vec<(String, String)>,
 }
 pub fn take_generation() -> Result<Option<Generation>> {
     let mut c = open()?;
     let tx = c
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(err)?;
-    let row=tx.query_row(&format!("{WINDOW} SELECT c.id,c.revision,c.name,c.profile,j.id,j.template,j.routes FROM windowed h JOIN companies c ON c.id=h.company JOIN jobs j ON j.id=c.job CROSS JOIN busy WHERE occupied<(SELECT concurrency FROM slots) AND ((h.prepared AND (c.status='ready' OR (c.status='generating' AND c.lease<=unixepoch()))) OR (NOT h.prepared AND c.profile IS NOT NULL)) ORDER BY h.ord LIMIT 1"),[],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,r.get(2)?,r.get::<_,String>(3)?,r.get(4)?,r.get(5)?,r.get(6)?))).optional().map_err(err)?;
-    let Some((id, rev, name, p, job, template, routes)) = row else {
+    let row=tx.query_row(&format!("{WINDOW} SELECT c.id,c.revision,c.name,c.profile,j.id,r.template,j.routes,r.rules,r.requirement,c.body,c.subject,r.number FROM windowed h JOIN companies c ON c.id=h.company JOIN jobs j ON j.id=c.job JOIN writing_settings w ON w.job=j.id JOIN draft_rounds r ON r.job=j.id AND r.number=w.current_round CROSS JOIN busy WHERE occupied<(SELECT concurrency FROM slots) AND ((h.prepared AND (c.status='ready' OR (c.status='generating' AND c.lease<=unixepoch()))) OR (NOT h.prepared AND c.profile IS NOT NULL)) ORDER BY h.ord LIMIT 1"),[],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,r.get(2)?,r.get::<_,String>(3)?,r.get(4)?,r.get(5)?,r.get(6)?,r.get::<_,String>(7)?,r.get(8)?,r.get::<_,String>(9)?,r.get::<_,String>(10)?,r.get::<_,i64>(11)?))).optional().map_err(err)?;
+    let Some((
+        id,
+        rev,
+        name,
+        p,
+        job,
+        template,
+        routes,
+        rules,
+        requirement,
+        old_body,
+        old_subject,
+        round,
+    )) = row
+    else {
         return Ok(None);
     };
     let profile = serde_json::from_str(&p).map_err(err)?;
+    let rules = serde_json::from_str(&rules).map_err(err)?;
+    let prior: Option<(String,String)>=tx.query_row("SELECT body,subject FROM company_drafts WHERE job=? AND company=? AND round<? AND body<>'' AND subject<>'' ORDER BY round DESC LIMIT 1",params![job,id,round],|r|Ok((r.get(0)?,r.get(1)?))).optional().map_err(err)?;
+    let mut prior_drafts = Vec::with_capacity(2);
+    if !old_body.is_empty() && !old_subject.is_empty() {
+        prior_drafts.push((old_body, old_subject));
+    }
+    prior_drafts.extend(prior);
     tx.execute("UPDATE companies SET status='generating',revision=revision+1,lease=unixepoch()+240,note='' WHERE id=?",[id]).map_err(err)?;
     tx.execute("UPDATE run_items SET prepared=1 WHERE company=?", [id])
         .map_err(err)?;
@@ -1141,6 +1284,9 @@ pub fn take_generation() -> Result<Option<Generation>> {
         profile,
         template,
         routes,
+        rules,
+        requirement,
+        prior_drafts,
     }))
 }
 pub fn finish_generation(
@@ -1186,8 +1332,15 @@ fn snapshot_path(saved: &str) -> Result<PathBuf> {
     }
     Ok(home()?.join("workbooks").join(name))
 }
+#[cfg(test)]
 pub fn export(id: i64, path: &Path) -> Result<()> {
+    export_round(id, path, None)
+}
+pub fn export_round(id: i64, path: &Path, round: Option<i64>) -> Result<()> {
     let c = open()?;
+    if let Some(number) = round {
+        rounds::check_round(&c, id, number)?;
+    }
     let (src, original, sheet, mapping): (String, String, String, String) = c
         .query_row(
             "SELECT snapshot,original,sheet,column_map FROM jobs WHERE id=?",
@@ -1220,9 +1373,11 @@ pub fn export(id: i64, path: &Path) -> Result<()> {
         serde_json::from_str(&mapping).map_err(err)?
     };
     let b = workbook::read(&src, &sheet, mapping)?;
-    let mut q=c.prepare("SELECT r.row_no,CASE WHEN c.body<>'' AND c.subject<>'' THEN c.body ELSE '' END,CASE WHEN c.body<>'' AND c.subject<>'' THEN c.subject ELSE '' END FROM rows r JOIN companies c ON c.id=r.company WHERE r.job=?").map_err(err)?;
+    let mut q=c.prepare("SELECT r.row_no,COALESCE(d.body,''),COALESCE(d.subject,'') FROM rows r LEFT JOIN company_drafts d ON d.job=r.job AND d.company=r.company AND d.round=COALESCE(?2,(SELECT max(h.round) FROM company_drafts h WHERE h.job=r.job AND h.company=r.company AND h.body<>'' AND h.subject<>'')) AND d.body<>'' AND d.subject<>'' WHERE r.job=?1").map_err(err)?;
     let values = q
-        .query_map([id], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))
+        .query_map(params![id, round], |r| {
+            Ok((r.get(0)?, (r.get(1)?, r.get(2)?)))
+        })
         .map_err(err)?
         .collect::<rusqlite::Result<BTreeMap<usize, (String, String)>>>()
         .map_err(err)?;
@@ -1270,6 +1425,8 @@ mod tests {
         );
         run(id, 2, None).unwrap();
         let expected = crate::bridge::expected_version();
+        let desktop = crate::open_desktop_lock(d.path()).unwrap();
+        desktop.try_lock().unwrap();
         let rejected = crate::bridge::message(serde_json::json!({"kind":"poll"})).unwrap();
         assert!(rejected["error"].as_str().unwrap().contains("未报告版本"));
         assert!(rejected["task"].is_null());
@@ -1595,7 +1752,7 @@ mod tests {
     #[test]
     fn existing_snapshot_supplies_contacts_and_verified_risk_profile_keeps_notice() {
         let temp = tempfile::tempdir().unwrap();
-        let _home = crate::testing::use_home(temp.path());
+        crate::TEST_HOME.with(|h| h.replace(Some(temp.path().into())));
         initialize().unwrap();
         let source = temp.path().join("contacts.xlsx");
         example(&source);
@@ -1642,6 +1799,257 @@ mod tests {
         let company = company_detail(job, task.id).unwrap();
         assert_eq!(company.status, "done");
         assert_eq!(company.profile.unwrap().notice, "JC risk warning");
+    }
+
+    #[test]
+    fn closing_desktop_stops_browser_and_preserves_resume_queue() {
+        let dir = tempfile::tempdir().unwrap();
+        crate::TEST_HOME.with(|h| h.replace(Some(dir.path().into())));
+        initialize().unwrap();
+        let file = dir.path().join("queue.xlsx");
+        example(&file);
+        let mapping = workbook::Columns {
+            company: 4,
+            source: 1,
+            member: None,
+            website: None,
+            header_row: Some(3),
+        };
+        let id = import(&file, "Clients", "template", "routes", mapping).unwrap();
+        run(id, 2, None).unwrap();
+        let version = crate::bridge::expected_version();
+        let poll = || {
+            crate::bridge::message(serde_json::json!({"kind":"poll","extensionVersion":version}))
+                .unwrap()
+        };
+        let started = open()
+            .unwrap()
+            .query_row("SELECT remaining FROM jobs WHERE id=?", [id], |r| {
+                r.get::<_, i64>(0)
+            })
+            .unwrap();
+        assert_eq!(poll()["desktopClosed"], true);
+        assert_eq!(poll()["task"], serde_json::Value::Null);
+        let desktop = crate::open_desktop_lock(dir.path()).unwrap();
+        desktop.try_lock().unwrap();
+        let lease = poll()["task"].clone();
+        let company = lease["id"].as_i64().unwrap();
+        let rev = lease["revision"].as_i64().unwrap();
+        drop(desktop); // abrupt exit, without touching the job's status
+        let pulse = crate::bridge::message(serde_json::json!({"kind":"pulse","id":company,"revision":rev,"extensionVersion":version})).unwrap();
+        assert_eq!(pulse["cancel"]["id"], company);
+        assert!(!attempt_active(company, rev, "searching").unwrap());
+        assert_eq!(poll()["desktopClosed"], true);
+        let desktop = crate::open_desktop_lock(dir.path()).unwrap();
+        desktop.try_lock().unwrap();
+        recover().unwrap();
+        assert!(poll()["task"].is_null());
+        run(id, 0, None).unwrap();
+        let next = poll()["task"].clone();
+        assert_eq!(next["id"], company);
+        suspend("工作台已关闭").unwrap();
+        assert!(poll()["task"].is_null());
+        let job = detail(id, 0, "", "", 25).unwrap().job;
+        assert_eq!(job.status, "paused");
+        assert_eq!(job.run_note, "工作台已关闭");
+        let remaining = open()
+            .unwrap()
+            .query_row("SELECT remaining FROM jobs WHERE id=?", [id], |r| {
+                r.get::<_, i64>(0)
+            })
+            .unwrap();
+        assert_eq!(remaining, started);
+    }
+
+    #[test]
+    fn round_history_isolated_retries_and_deletion_keep_latest_exports_correct() {
+        let dir = tempfile::tempdir().unwrap();
+        crate::TEST_HOME.with(|h| h.replace(Some(dir.path().into())));
+        initialize().unwrap();
+        let file = dir.path().join("versions.xlsx");
+        example(&file);
+        let map = workbook::Columns {
+            company: 4,
+            source: 1,
+            member: None,
+            website: None,
+            header_row: Some(3),
+        };
+        let id = import(&file, "Clients", "initial reference", "routes", map).unwrap();
+        let profile = Profile {
+            source: "JC".into(),
+            url: "https://www.jctrans.com/en/company/example1/".into(),
+            name: "Example".into(),
+            country: "Egypt".into(),
+            description: "Air freight".into(),
+            services: String::new(),
+            notice: String::new(),
+        };
+        let c = open().unwrap();
+        c.execute(
+            "UPDATE companies SET profile=?2,status='ready' WHERE job=?1",
+            params![id, serde_json::to_string(&profile).unwrap()],
+        )
+        .unwrap();
+        rounds::set_template(
+            id,
+            crate::writing::Template {
+                name: "First.docx".into(),
+                text: "first reference".into(),
+            },
+        )
+        .unwrap();
+        run(id, 1, None).unwrap();
+        let first = take_generation().unwrap().unwrap();
+        assert_eq!(first.template, "first reference");
+        let company = first.id;
+        let draft = |tag: &str| crate::model::Draft {
+            body: format!("{tag} body"),
+            subject: format!("{tag} subject"),
+        };
+        finish_generation(&first, Ok(draft("V1 original"))).unwrap();
+        rounds::set_template(
+            id,
+            crate::writing::Template {
+                name: "Next.docx".into(),
+                text: "next reference".into(),
+            },
+        )
+        .unwrap();
+        let custom = crate::writing::Rules {
+            sender: "Ada".into(),
+            company: "Custom Logistics".into(),
+            clients_required: false,
+            website_required: false,
+            ..Default::default()
+        };
+        rounds::set_rules(id, custom.clone()).unwrap();
+        assert_eq!(
+            rounds::setup(id, Some(1)).unwrap().template.text,
+            "first reference"
+        );
+        assert_eq!(rounds::setup(id, None).unwrap().rules.sender, "Ada");
+        let all = run_round(id, "all", None).unwrap();
+        let first = take_generation().unwrap().unwrap();
+        assert_eq!(first.id, company);
+        assert_eq!(first.rules.sender, "Zeya");
+        finish_generation(&first, Err(crate::model::issue("retry failed", false))).unwrap();
+        while let Some(g) = take_generation().unwrap() {
+            finish_generation(&g, Ok(draft(&format!("V1 {}", g.id)))).unwrap();
+        }
+        assert!(company_detail(id, company).unwrap().round_failed);
+        assert_eq!(
+            company_detail(id, company).unwrap().body,
+            "V1 original body"
+        );
+        assert_eq!(rounds::overview(id).unwrap().rounds[0].failed, 1);
+        assert_eq!(run_round(id, "failed", None).unwrap(), 1);
+        let retried = take_generation().unwrap().unwrap();
+        assert_eq!(retried.id, company);
+        finish_generation(&retried, Ok(draft("V1 replacement"))).unwrap();
+        assert!(take_generation().unwrap().is_none());
+        assert_eq!(rounds::history(id, company).unwrap().len(), 1);
+        assert!(run_round(id, "failed", None).is_err());
+        assert_eq!(
+            run_round(
+                id,
+                "next",
+                Some(rounds::Next {
+                    title: "圣诞跟进".into(),
+                    requirement: "加一句节日问候".into()
+                })
+            )
+            .unwrap(),
+            all
+        );
+        assert_eq!(rounds::overview(id).unwrap().current_round, 2);
+        assert!(company_detail(id, company).unwrap().body.is_empty());
+        assert_eq!(company_detail(id, company).unwrap().prior_round, Some(1));
+        assert_eq!(
+            detail_round(id, 0, "done", "", 25, Some(1))
+                .unwrap()
+                .matched,
+            all as i64
+        );
+        let first = take_generation().unwrap().unwrap();
+        assert_eq!(first.rules, custom);
+        assert_eq!(first.template, "next reference");
+        assert_eq!(first.requirement, "加一句节日问候");
+        assert_eq!(first.prior_drafts[0].0, "V1 replacement body");
+        finish_generation(&first, Ok(draft("V2 generated"))).unwrap();
+        let failed = take_generation().unwrap().unwrap();
+        finish_generation(&failed, Err(crate::model::issue("V2 failed", false))).unwrap();
+        stop(id).unwrap();
+        // A late callback cannot replace current-round history or its cache.
+        finish_generation(&first, Ok(draft("late callback"))).unwrap();
+        assert_eq!(
+            rounds::history(id, company).unwrap()[0].body,
+            "V2 generated body"
+        );
+        let exact = dir.path().join("round2.xlsx");
+        export_round(id, &exact, Some(2)).unwrap();
+        let book = workbook::read(&exact, "Clients", map).unwrap();
+        assert_eq!(
+            book.rows
+                .iter()
+                .find(|r| r.name == "Repeat Forwarding")
+                .unwrap()
+                .body,
+            "V2 generated body"
+        );
+        assert!(
+            book.rows
+                .iter()
+                .filter(|r| r.name != "Repeat Forwarding")
+                .all(|r| r.body.is_empty() && r.subject.is_empty())
+        );
+        let latest = dir.path().join("latest.xlsx");
+        export_round(id, &latest, None).unwrap();
+        assert!(
+            workbook::read(&latest, "Clients", map)
+                .unwrap()
+                .rows
+                .iter()
+                .all(|r| !r.body.is_empty())
+        );
+        assert!(rounds::delete_history(id, Some(2), None).is_err());
+        assert_eq!(
+            rounds::delete_history(id, Some(1), Some(company)).unwrap(),
+            1
+        );
+        initialize().unwrap();
+        assert_eq!(rounds::history(id, company).unwrap().len(), 1);
+        assert_eq!(rounds::delete_history(id, None, None).unwrap(), 1);
+        assert!(detail_round(id, 0, "", "", 25, Some(1)).is_err());
+        assert!(export_round(id, &latest, Some(1)).is_err());
+        assert_eq!(
+            run_round(
+                id,
+                "next",
+                Some(rounds::Next {
+                    title: "新主题".into(),
+                    requirement: String::new()
+                })
+            )
+            .unwrap(),
+            all
+        );
+        assert_eq!(rounds::overview(id).unwrap().current_round, 3);
+        assert_eq!(rounds::history(id, company).unwrap().len(), 1);
+        // Upgrading an old database builds V1 exactly once without altering drafts.
+        stop(id).unwrap();
+        c.execute("UPDATE companies SET body='Legacy body',subject='Legacy subject',status='done' WHERE id=?",[company]).unwrap();
+        c.execute_batch(
+            "DROP TABLE company_drafts; DROP TABLE draft_rounds; DROP TABLE writing_settings;",
+        )
+        .unwrap();
+        initialize().unwrap();
+        assert_eq!(rounds::overview(id).unwrap().current_round, 1);
+        assert_eq!(rounds::history(id, company).unwrap()[0].body, "Legacy body");
+        assert_eq!(company_detail(id, company).unwrap().body, "Legacy body");
+        assert!(serde_json::to_value(detail(id,0,"","",25).unwrap()).unwrap()["roundOverview"]["rounds"].is_array());
+        initialize().unwrap();
+        assert_eq!(rounds::overview(id).unwrap().rounds.len(), 1);
     }
 
     #[test]
@@ -1982,6 +2390,83 @@ mod tests {
         finish_generation(&priority, Ok(draft())).unwrap();
         run(job, 0, None).unwrap();
         assert_eq!(take_generation().unwrap().unwrap().id, ids[1]);
+    }
+
+    #[test]
+    fn lookup_pause_protection_is_configurable_during_a_run() {
+        let d = tempfile::tempdir().unwrap();
+        crate::TEST_HOME.with(|h| h.replace(Some(d.path().into())));
+        let file = d.path().join("lookups.xlsx");
+        example(&file);
+        initialize().unwrap();
+        let defaults = lookup_protection().unwrap();
+        assert!(defaults.enabled);
+        assert_eq!(defaults.threshold, 3);
+        assert!(set_lookup_protection(true, 0).is_err());
+        assert!(set_lookup_protection(true, 1000).is_err());
+        set_lookup_protection(true, 2).unwrap();
+        initialize().unwrap();
+        assert_eq!(lookup_protection().unwrap().threshold, 2);
+        let job = import(
+            &file,
+            "Clients",
+            "template",
+            "routes",
+            workbook::Columns {
+                company: 4,
+                source: 1,
+                member: None,
+                website: None,
+                header_row: Some(3),
+            },
+        )
+        .unwrap();
+        open()
+            .unwrap()
+            .execute("UPDATE companies SET sources='WCA' WHERE job=?", [job])
+            .unwrap();
+        let respond = |status: &str, note: &str| {
+            let attempt = search().unwrap().unwrap();
+            found(SearchResult {
+                id: attempt.id,
+                revision: attempt.revision,
+                status: status.into(),
+                note: note.into(),
+                profile: None,
+            })
+            .unwrap();
+        };
+        let state = || detail(job, 0, "", "", 25).unwrap().job;
+
+        run(job, 0, None).unwrap();
+        respond("technical", "Could not read the WCA form");
+        assert_eq!(state().status, "running");
+        set_lookup_protection(false, 2).unwrap();
+        assert!(!lookup_protection().unwrap().enabled);
+        for _ in 0..2 {
+            respond("technical", "Could not read the WCA form");
+        }
+        assert_eq!((state().status.as_str(), state().review), ("running", 3));
+        let streaks: usize = open()
+            .unwrap()
+            .query_row("SELECT count(*) FROM lookup_health", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(streaks, 0);
+        respond("pause", "Sign in required");
+        assert_eq!(state().status, "paused");
+        assert!(state().run_note.contains("Sign in required"));
+
+        set_lookup_protection(true, 2).unwrap();
+        assert_eq!(retry_review_and_continue(job).unwrap(), 3);
+        respond("technical", "Could not read the WCA form");
+        assert_eq!(state().status, "running");
+        // Saving the same settings must not discard the first failure.
+        set_lookup_protection(true, 2).unwrap();
+        respond("technical", "Could not read the WCA form");
+        let paused = state();
+        assert_eq!((paused.status.as_str(), paused.run_done), ("paused", 1));
+        assert!(paused.run_note.contains("WCA 连续 2 家"));
+        assert!(search().unwrap().is_none());
     }
 
     #[test]
