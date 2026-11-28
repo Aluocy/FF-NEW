@@ -81,6 +81,28 @@ CREATE TABLE IF NOT EXISTS regeneration_queue(seq INTEGER PRIMARY KEY, job INTEG
         )
         .map_err(err)?;
     }
+    let has_work_order: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('companies') WHERE name='work_order')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(err)?;
+    if !has_work_order {
+        tx.execute_batch("ALTER TABLE companies ADD COLUMN work_order INTEGER NOT NULL DEFAULT 0;")
+            .map_err(err)?;
+    }
+    let has_skipped: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('companies') WHERE name='skipped')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(err)?;
+    if !has_skipped {
+        tx.execute_batch("ALTER TABLE companies ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0;")
+            .map_err(err)?;
+    }
     rounds::initialize(&tx)?;
     tx.commit().map_err(err)?;
     Ok(())
@@ -286,16 +308,16 @@ pub fn import_named(
     Ok(id)
 }
 const JOBS: &str = "SELECT j.id,j.name,j.sheet,CASE j.status WHEN 'rounds_running' THEN 'running' ELSE j.status END,COUNT(c.id),COALESCE(SUM(c.row_count),0),
-    SUM(c.body<>'' AND c.subject<>''),SUM(c.status='missing'),SUM(c.status='review'),SUM(c.status IN ('searching','generating') AND c.lease>unixepoch()),
+    SUM(NOT c.skipped AND c.body<>'' AND c.subject<>''),SUM(NOT c.skipped AND c.status='missing'),SUM(NOT c.skipped AND c.status='review'),SUM(c.status IN ('searching','generating') AND c.lease>unixepoch()),
     j.created,CASE WHEN j.remaining>0 AND j.run_mode<>'' THEN COALESCE((SELECT i.position FROM run_items i WHERE i.job=j.id AND NOT i.finished ORDER BY CASE WHEN i.queue_order>0 THEN i.queue_order ELSE i.position END LIMIT 1),0)
-    ELSE COALESCE((SELECT x.first_row FROM companies x WHERE x.job=j.id AND x.status IN ('pending','searching','ready','generating') ORDER BY x.first_row LIMIT 1),0) END,
+    ELSE COALESCE((SELECT x.first_row FROM companies x WHERE x.job=j.id AND NOT x.skipped AND x.status IN ('pending','searching','ready','generating') ORDER BY x.first_row LIMIT 1),0) END,
     j.trial_total,CASE WHEN j.trial_total>0 THEN max(j.trial_total-j.remaining,0) ELSE 0 END,j.run_note,
     j.start_row,j.run_mode,j.run_total,max(j.run_total-j.remaining,0),j.run_failures,
     CASE WHEN j.first_data_row>0 THEN j.first_data_row ELSE MIN(c.first_row) END,
     COALESCE((SELECT max(row_no) FROM rows WHERE job=j.id),0),
     COALESCE((SELECT (NOT i.prepared AND x.profile IS NULL) OR (i.prepared AND x.status IN ('pending','searching')) FROM run_items i JOIN companies x ON x.id=i.company WHERE i.job=j.id AND NOT i.finished ORDER BY CASE WHEN i.queue_order>0 THEN i.queue_order ELSE i.position END LIMIT 1),0),
     (SELECT count(*) FROM regeneration_queue q WHERE q.job=j.id),
-    SUM(c.status='searching' AND c.lease>unixepoch()),SUM(c.status='generating' AND c.lease>unixepoch())
+    SUM(c.status='searching' AND c.lease>unixepoch()),SUM(c.status='generating' AND c.lease>unixepoch()),SUM(c.skipped)
     FROM jobs j JOIN companies c ON c.job=j.id";
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -326,6 +348,7 @@ pub struct Job {
     regen_queued: usize,
     searching: usize,
     generating: usize,
+    skipped: usize,
 }
 fn job(r: &rusqlite::Row<'_>) -> rusqlite::Result<Job> {
     Ok(Job {
@@ -355,6 +378,7 @@ fn job(r: &rusqlite::Row<'_>) -> rusqlite::Result<Job> {
         regen_queued: r.get(23)?,
         searching: r.get(24)?,
         generating: r.get(25)?,
+        skipped: r.get(26)?,
     })
 }
 pub fn jobs() -> Result<Vec<Job>> {
@@ -437,6 +461,7 @@ pub struct Company {
     queued: bool,
     round_failed: bool,
     prior_round: Option<i64>,
+    skipped: bool,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -474,16 +499,16 @@ pub fn detail_round(
         rounds::check_round(c, id, number)?;
     }
     let projection = if historical.is_some() {
-        "WITH companies AS (SELECT c.id,c.job,c.name,c.company_key,c.first_row,c.row_count,c.sources,CASE WHEN d.status='failed' THEN 'review' WHEN d.status='done' THEN 'done' ELSE 'pending' END AS status,COALESCE(d.body,'') AS body,COALESCE(d.subject,'') AS subject,COALESCE(d.note,'') AS note,c.profile FROM main.companies c LEFT JOIN company_drafts d ON d.job=c.job AND d.company=c.id AND d.round=?6)"
+        "WITH companies AS (SELECT c.id,c.job,c.name,c.company_key,c.first_row,c.row_count,c.sources,CASE WHEN d.status='failed' THEN 'review' WHEN d.status='done' THEN 'done' ELSE 'pending' END AS status,COALESCE(d.body,'') AS body,COALESCE(d.subject,'') AS subject,COALESCE(d.note,'') AS note,c.profile,c.skipped FROM main.companies c LEFT JOIN company_drafts d ON d.job=c.job AND d.company=c.id AND d.round=?6)"
     } else {
         ""
     };
     let job = c
         .query_row(&format!("{JOBS} WHERE j.id=? GROUP BY j.id"), [id], job)
         .map_err(err)?;
-    let condition = " FROM companies WHERE job=?1 AND (?2='' OR status=?2 OR (?2='open' AND status IN ('pending','searching','ready','generating'))) AND instr(company_key,?3)>0";
+    let condition = " FROM companies WHERE job=?1 AND (?2='' OR (?2='skipped' AND skipped) OR (NOT skipped AND (status=?2 OR (?2='open' AND status IN ('pending','searching','ready','generating'))))) AND instr(company_key,?3)>0";
     let needle = workbook::normalize(search);
-    let f = if matches!(filter, "done" | "missing" | "review" | "open") {
+    let f = if matches!(filter, "done" | "missing" | "review" | "open" | "skipped") {
         filter
     } else {
         ""
@@ -495,16 +520,12 @@ pub fn detail_round(
             |r| r.get(0),
         )
         .map_err(err)?;
-    let size = if [10, 25, 50, 100].contains(&page_size) {
-        page_size
-    } else {
-        25
-    };
+    let size = company_page_size(page_size);
     let last = (matched.saturating_sub(1).max(0) as usize / size) * size;
     let offset = (offset / size * size).min(last);
     let mut s = c
         .prepare(&format!(
-            "{projection} SELECT {COMPANY_FIELDS}{condition} AND (?6 IS NULL OR ?6>0) ORDER BY first_row LIMIT ?5 OFFSET ?4"
+            "{projection} SELECT {COMPANY_FIELDS}{condition} AND (?6 IS NULL OR ?6>0) ORDER BY first_row,id LIMIT ?5 OFFSET ?4"
         ))
         .map_err(err)?;
     let companies = s
@@ -522,10 +543,50 @@ pub fn detail_round(
         round_overview: rounds::overview_in(c, id)?,
     })
 }
+fn company_page_size(requested: usize) -> usize {
+    if [10, 25, 50, 100].contains(&requested) {
+        requested
+    } else {
+        25
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessingLocation {
+    company_id: i64,
+    offset: usize,
+}
+
+pub fn processing_location(id: i64, page_size: usize) -> Result<Option<ProcessingLocation>> {
+    let size = company_page_size(page_size);
+    open()?
+        .query_row(
+            "WITH latest AS (
+                SELECT id,first_row FROM companies
+                WHERE job=?1 AND NOT skipped AND status IN ('searching','generating') AND lease>unixepoch()
+                ORDER BY work_order DESC,id DESC LIMIT 1
+             )
+             SELECT id, (SELECT count(*) FROM companies
+                         WHERE job=?1 AND (first_row,id)<(latest.first_row,latest.id))
+             FROM latest",
+            [id],
+            |row| {
+                let index = row.get::<_, usize>(1)?;
+                Ok(ProcessingLocation {
+                    company_id: row.get(0)?,
+                    offset: index / size * size,
+                })
+            },
+        )
+        .optional()
+        .map_err(err)
+}
+
 const COMPANY_FIELDS: &str = "id,name,first_row,row_count,sources,status,body,subject,note,profile,
     (EXISTS(SELECT 1 FROM regeneration_queue q WHERE q.job=companies.job AND q.company=companies.id) OR EXISTS(SELECT 1 FROM run_items i JOIN jobs j ON j.id=i.job WHERE i.job=companies.job AND i.company=companies.id AND NOT i.finished AND j.run_mode IN ('selected','single'))),
     EXISTS(SELECT 1 FROM company_drafts d JOIN writing_settings w ON w.job=d.job WHERE d.job=companies.job AND d.company=companies.id AND d.round=w.current_round AND d.status='failed'),
-    (SELECT max(d.round) FROM company_drafts d JOIN writing_settings w ON w.job=d.job WHERE d.job=companies.job AND d.company=companies.id AND d.round<w.current_round AND d.body<>'' AND d.subject<>'')";
+    (SELECT max(d.round) FROM company_drafts d JOIN writing_settings w ON w.job=d.job WHERE d.job=companies.job AND d.company=companies.id AND d.round<w.current_round AND d.body<>'' AND d.subject<>''),skipped";
 fn company_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Company> {
     Ok(Company {
         id: r.get(0)?,
@@ -543,6 +604,7 @@ fn company_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Company> {
         queued: r.get(10)?,
         round_failed: r.get(11)?,
         prior_round: r.get(12)?,
+        skipped: r.get(13)?,
     })
 }
 pub fn company_detail(job: i64, company: i64) -> Result<Company> {
@@ -559,7 +621,7 @@ fn refresh(c: &Connection, id: i64) -> Result<()> {
     if c.query_row("SELECT status='rounds_running' AND remaining=0 AND run_mode NOT IN ('','trial','failed') FROM jobs WHERE id=?",[id],|r|r.get::<_,bool>(0)).map_err(err)? && start_regeneration_queue(c,id)? {
         return Ok(());
     }
-    c.execute("UPDATE jobs SET status=CASE WHEN EXISTS(SELECT 1 FROM companies WHERE job=?1 AND status='review') THEN 'review' ELSE 'done' END WHERE id=?1 AND NOT (run_mode<>'' AND remaining>0) AND NOT EXISTS(SELECT 1 FROM companies WHERE job=?1 AND status IN ('pending','searching','ready','generating'))",[id]).map_err(err)?;
+    c.execute("UPDATE jobs SET status=CASE WHEN EXISTS(SELECT 1 FROM companies WHERE job=?1 AND NOT skipped AND status='review') THEN 'review' ELSE 'done' END WHERE id=?1 AND NOT (run_mode<>'' AND remaining>0) AND NOT EXISTS(SELECT 1 FROM companies WHERE job=?1 AND NOT skipped AND status IN ('pending','searching','ready','generating'))",[id]).map_err(err)?;
     c.execute("UPDATE jobs SET status=CASE WHEN status='rounds_running' THEN 'paused' ELSE status END, run_note=CASE run_mode
        WHEN 'trial' THEN CASE WHEN status='rounds_running' THEN '本轮试跑已完成；点击继续处理可处理剩余公司。' ELSE '本轮试跑已完成。' END
        WHEN 'all' THEN '整表重新生成已完成。'
@@ -624,7 +686,7 @@ pub fn retry_lookups(id: i64) -> Result<usize> {
     ) {
         return Err("请先暂停或结束运行".into());
     }
-    let count=tx.execute("UPDATE companies SET status='pending',stage=0,note='',lease=0,revision=revision+1 WHERE job=? AND profile IS NULL AND (status='missing' OR (status='review' AND note NOT LIKE '同公司已有多组不同的开发信%'))",[id]).map_err(err)?;
+    let count=tx.execute("UPDATE companies SET status='pending',stage=0,note='',lease=0,revision=revision+1 WHERE job=? AND NOT skipped AND profile IS NULL AND (status='missing' OR (status='review' AND note NOT LIKE '同公司已有多组不同的开发信%'))",[id]).map_err(err)?;
     if count > 0 {
         can_replace(&tx, id)?;
         clear_run(&tx, id)?;
@@ -695,7 +757,7 @@ pub fn run(id: i64, limit: usize, start_row: Option<usize>) -> Result<()> {
             "INSERT INTO run_items(job,company,position,prepared)
       SELECT c.job,c.id,min(r.row_no),CASE WHEN c.status='review' THEN 0 ELSE 1 END
       FROM rows r JOIN companies c ON c.id=r.company
-      WHERE r.job=?1 AND r.row_no>=?2 AND (c.body='' OR c.subject='')
+      WHERE r.job=?1 AND r.row_no>=?2 AND NOT c.skipped AND (c.body='' OR c.subject='')
       AND (c.status IN ('pending','ready') OR (c.status='review' AND c.profile IS NOT NULL))
       GROUP BY c.id ORDER BY min(r.row_no) LIMIT ?3",
             params![
@@ -757,14 +819,14 @@ pub fn retry_review_and_continue(id: i64) -> Result<usize> {
         .execute(
             "INSERT INTO run_items(job,company,position,prepared,queue_order)
         SELECT c.job,c.id,c.first_row,0,c.first_row FROM companies c
-        WHERE c.job=? AND c.status='review' AND (c.body='' OR c.subject='')
+        WHERE c.job=? AND NOT c.skipped AND c.status='review' AND (c.body='' OR c.subject='')
         AND c.note NOT LIKE '同公司已有多组不同的开发信%'",
             [id],
         )
         .map_err(err)?;
     let following=tx.execute("INSERT INTO run_items(job,company,position,prepared,queue_order)
         SELECT c.job,c.id,min(r.row_no),1,1048576+min(r.row_no) FROM rows r JOIN companies c ON c.id=r.company
-        WHERE r.job=?1 AND r.row_no>=?2 AND (c.body='' OR c.subject='') AND c.status IN ('pending','ready') GROUP BY c.id",params![id,scope]).map_err(err)?;
+        WHERE r.job=?1 AND r.row_no>=?2 AND NOT c.skipped AND (c.body='' OR c.subject='') AND c.status IN ('pending','ready') GROUP BY c.id",params![id,scope]).map_err(err)?;
     if total == 0 {
         return Err(
             "没有可自动重跑的待复核公司。导入时有不同稿件的公司可在详情中单独重新生成。".into(),
@@ -805,7 +867,7 @@ pub fn run_round(id: i64, mode: &str, next: Option<rounds::Next>) -> Result<usiz
     if let Some(next) = next {
         rounds::start_next(&tx, id, next)?;
     }
-    let total=tx.execute("INSERT INTO run_items(job,company,position,prepared) SELECT c.job,c.id,c.first_row,0 FROM companies c JOIN writing_settings w ON w.job=c.job WHERE c.job=?1 AND (NOT ?2 OR EXISTS(SELECT 1 FROM company_drafts d WHERE d.job=c.job AND d.company=c.id AND d.round=w.current_round AND d.status='failed'))",params![id,mode=="failed"]).map_err(err)?;
+    let total=tx.execute("INSERT INTO run_items(job,company,position,prepared) SELECT c.job,c.id,c.first_row,0 FROM companies c JOIN writing_settings w ON w.job=c.job WHERE c.job=?1 AND NOT c.skipped AND (NOT ?2 OR EXISTS(SELECT 1 FROM company_drafts d WHERE d.job=c.job AND d.company=c.id AND d.round=w.current_round AND d.status='failed'))",params![id,mode=="failed"]).map_err(err)?;
     if total == 0 {
         return Err(if mode == "failed" {
             "本轮没有失败公司。"
@@ -838,7 +900,7 @@ fn start_regeneration_queue(c: &Connection, id: i64) -> Result<bool> {
         return Ok(false);
     }
     clear_run(c, id)?;
-    let total=c.execute("INSERT INTO run_items(job,company,position,prepared,queue_order) SELECT q.job,q.company,c.first_row,0,q.seq FROM regeneration_queue q JOIN companies c ON c.id=q.company WHERE q.job=?",[id]).map_err(err)?;
+    let total=c.execute("INSERT INTO run_items(job,company,position,prepared,queue_order) SELECT q.job,q.company,c.first_row,0,q.seq FROM regeneration_queue q JOIN companies c ON c.id=q.company WHERE q.job=? AND NOT c.skipped",[id]).map_err(err)?;
     c.execute("DELETE FROM regeneration_queue WHERE job=?", [id])
         .map_err(err)?;
     c.execute(
@@ -877,7 +939,7 @@ pub fn enqueue_regeneration(id: i64, companies: &[i64]) -> Result<Enqueued> {
     }
     let added=tx.execute("INSERT OR IGNORE INTO regeneration_queue(job,company)
       SELECT ?1,c.id FROM companies c JOIN (SELECT DISTINCT value FROM json_each(?2)) x ON x.value=c.id
-      WHERE c.job=?1 AND NOT EXISTS(SELECT 1 FROM run_items i JOIN jobs j ON j.id=i.job WHERE i.job=?1 AND i.company=c.id AND NOT i.finished AND j.run_mode IN ('all','single','selected'))
+      WHERE c.job=?1 AND NOT c.skipped AND NOT EXISTS(SELECT 1 FROM run_items i JOIN jobs j ON j.id=i.job WHERE i.job=?1 AND i.company=c.id AND NOT i.finished AND j.run_mode IN ('all','single','selected'))
       ORDER BY c.first_row",params![id,selection]).map_err(err)?;
     let active = matches!(
         status.as_str(),
@@ -917,9 +979,65 @@ pub fn run_queued(id: i64) -> Result<()> {
     }
     tx.commit().map_err(err)
 }
+pub fn set_companies_skipped(id: i64, companies: &[i64], skipped: bool) -> Result<usize> {
+    if companies.is_empty() || companies.len() > 1_048_576 {
+        return Err("请勾选要修改的公司。".into());
+    }
+    let selection = serde_json::to_string(companies).map_err(err)?;
+    let mut connection = open()?;
+    let tx = connection
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(err)?;
+    let changed = tx
+        .execute(
+            "UPDATE companies SET skipped=?3,
+         status=CASE WHEN status NOT IN ('searching','generating') THEN status
+                     WHEN body<>'' AND subject<>'' THEN 'done'
+                     WHEN profile IS NOT NULL THEN 'ready' ELSE 'pending' END,
+         stage=CASE WHEN status='searching' THEN 0 ELSE stage END,
+         revision=revision+1, lease=0
+         WHERE job=?1 AND id IN (SELECT value FROM json_each(?2)) AND skipped<>?3",
+            params![id, selection, skipped],
+        )
+        .map_err(err)?;
+    if changed > 0 && skipped {
+        tx.execute(
+            "DELETE FROM regeneration_queue WHERE job=?1 AND company IN (SELECT value FROM json_each(?2))",
+            params![id, selection],
+        ).map_err(err)?;
+        let removed = tx.execute(
+            "DELETE FROM run_items WHERE job=?1 AND NOT finished AND company IN (SELECT value FROM json_each(?2))",
+            params![id, selection],
+        ).map_err(err)?;
+        if removed > 0 {
+            tx.execute(
+                "UPDATE jobs SET remaining=max(remaining-?2,0),run_total=max(run_total-?2,0),
+                 trial_total=max(trial_total-?2,0) WHERE id=?1",
+                params![id, removed],
+            )
+            .map_err(err)?;
+            tx.execute(
+                "UPDATE jobs SET status='paused',run_note='本轮剩余的公司已跳过。'
+                 WHERE id=?1 AND status='rounds_running' AND run_total=0",
+                [id],
+            )
+            .map_err(err)?;
+        }
+        refresh(&tx, id)?;
+    } else if changed > 0 {
+        tx.execute(
+            "UPDATE jobs SET status='paused' WHERE id=?1 AND status IN ('done','review')",
+            [id],
+        )
+        .map_err(err)?;
+    }
+    tx.commit().map_err(err)?;
+    Ok(changed)
+}
+
 pub fn retry(id: i64, company: i64) -> Result<()> {
     let c = open()?;
-    let n=c.execute("UPDATE companies SET status=CASE WHEN profile IS NULL THEN 'pending' ELSE 'ready' END,stage=CASE WHEN profile IS NULL THEN 0 ELSE stage END,note='',lease=0,revision=revision+1 WHERE job=? AND id=? AND status IN ('review','missing') AND EXISTS(SELECT 1 FROM jobs WHERE jobs.id=companies.job AND status<>'rounds_running')",params![id,company]).map_err(err)?;
+    let n=c.execute("UPDATE companies SET status=CASE WHEN profile IS NULL THEN 'pending' ELSE 'ready' END,stage=CASE WHEN profile IS NULL THEN 0 ELSE stage END,note='',lease=0,revision=revision+1 WHERE job=? AND id=? AND NOT skipped AND status IN ('review','missing') AND EXISTS(SELECT 1 FROM jobs WHERE jobs.id=companies.job AND status<>'rounds_running')",params![id,company]).map_err(err)?;
     if n == 0 {
         return Err("请先暂停或结束运行，再重新排队。".into());
     }
@@ -934,7 +1052,7 @@ pub fn manual(id: i64, company: i64, p: Profile) -> Result<()> {
     let source = p.source.clone();
     let data = serde_json::to_string(&p.validate(&source)?).map_err(err)?;
     let c = open()?;
-    let n=c.execute("UPDATE companies SET profile=?,status='ready',lease=0,revision=revision+1,note='' WHERE job=? AND id=? AND status IN ('pending','review','missing','ready') AND instr(sources,?)>0 AND EXISTS(SELECT 1 FROM jobs WHERE jobs.id=companies.job AND status<>'rounds_running')",params![data,id,company,source]).map_err(err)?;
+    let n=c.execute("UPDATE companies SET profile=?,status='ready',lease=0,revision=revision+1,note='' WHERE job=? AND id=? AND NOT skipped AND status IN ('pending','review','missing','ready') AND instr(sources,?)>0 AND EXISTS(SELECT 1 FROM jobs WHERE jobs.id=companies.job AND status<>'rounds_running')",params![data,id,company,source]).map_err(err)?;
     if n == 0 {
         return Err("当前公司状态或所选来源不允许录入".into());
     }
@@ -1018,10 +1136,17 @@ pub fn browser_heartbeat(version: &str, connected: bool) -> Result<()> {
 const WINDOW: &str = "WITH slots AS (SELECT concurrency FROM queue_settings WHERE id=1),
     windowed AS (SELECT i.company,i.prepared,i.position,CASE WHEN i.queue_order>0 THEN i.queue_order ELSE i.position END AS ord
     FROM jobs j JOIN run_items i ON j.id=i.job WHERE j.status='rounds_running' AND j.remaining>0 AND NOT i.finished
+    AND EXISTS(SELECT 1 FROM companies c WHERE c.id=i.company AND NOT c.skipped)
     AND (j.run_mode<>'review_continue' OR i.queue_order<=1048576 OR NOT EXISTS(SELECT 1 FROM run_items prior WHERE prior.job=j.id AND NOT prior.finished AND prior.queue_order<=1048576))
     ORDER BY ord LIMIT (SELECT concurrency FROM slots)),
     busy AS (SELECT count(*) AS occupied,COALESCE(SUM(status='searching'),0) AS browsing FROM companies c
     WHERE c.status IN ('searching','generating') AND c.lease>unixepoch()) ";
+// Both claim paths already hold an immediate transaction. This sequence orders
+// live attempts even when two claims fall in the same clock tick or leases renew.
+const NEXT_WORK_ORDER: &str = "(SELECT COALESCE(MAX(active.work_order),0)+1 FROM companies active
+    WHERE active.job=companies.job AND active.status IN ('searching','generating')
+    AND active.lease>unixepoch())";
+
 pub fn search() -> Result<Option<Search>> {
     let mut c = open()?;
     let tx = c
@@ -1037,7 +1162,12 @@ pub fn search() -> Result<Option<Search>> {
         .nth(stage)
         .ok_or("来源序号无效")?
         .to_owned();
-    tx.execute("UPDATE companies SET revision=revision+1,status='searching',lease=unixepoch()+90,stage=?2,note=CASE WHEN EXISTS(SELECT 1 FROM run_items i WHERE i.job=companies.job AND i.company=?1 AND NOT i.prepared) THEN '' ELSE note END WHERE id=?1",params![id,stage]).map_err(err)?;
+    tx.execute(
+        &format!("UPDATE companies SET revision=revision+1,status='searching',lease=unixepoch()+90,
+                  work_order={NEXT_WORK_ORDER},stage=?2,note=CASE WHEN EXISTS(SELECT 1 FROM run_items i
+                  WHERE i.job=companies.job AND i.company=?1 AND NOT i.prepared) THEN '' ELSE note END WHERE id=?1"),
+        params![id, stage],
+    ).map_err(err)?;
     tx.execute("UPDATE run_items SET prepared=1 WHERE company=?", [id])
         .map_err(err)?;
     tx.commit().map_err(err)?;
@@ -1272,7 +1402,14 @@ pub fn take_generation() -> Result<Option<Generation>> {
         prior_drafts.push((old_body, old_subject));
     }
     prior_drafts.extend(prior);
-    tx.execute("UPDATE companies SET status='generating',revision=revision+1,lease=unixepoch()+240,note='' WHERE id=?",[id]).map_err(err)?;
+    tx.execute(
+        &format!(
+            "UPDATE companies SET status='generating',revision=revision+1,lease=unixepoch()+240,
+                  work_order={NEXT_WORK_ORDER},note='' WHERE id=?"
+        ),
+        [id],
+    )
+    .map_err(err)?;
     tx.execute("UPDATE run_items SET prepared=1 WHERE company=?", [id])
         .map_err(err)?;
     tx.commit().map_err(err)?;
@@ -1373,7 +1510,7 @@ pub fn export_round(id: i64, path: &Path, round: Option<i64>) -> Result<()> {
         serde_json::from_str(&mapping).map_err(err)?
     };
     let b = workbook::read(&src, &sheet, mapping)?;
-    let mut q=c.prepare("SELECT r.row_no,COALESCE(d.body,''),COALESCE(d.subject,'') FROM rows r LEFT JOIN company_drafts d ON d.job=r.job AND d.company=r.company AND d.round=COALESCE(?2,(SELECT max(h.round) FROM company_drafts h WHERE h.job=r.job AND h.company=r.company AND h.body<>'' AND h.subject<>'')) AND d.body<>'' AND d.subject<>'' WHERE r.job=?1").map_err(err)?;
+    let mut q=c.prepare("SELECT r.row_no,COALESCE(d.body,''),COALESCE(d.subject,'') FROM rows r JOIN companies c ON c.id=r.company LEFT JOIN company_drafts d ON NOT c.skipped AND d.job=r.job AND d.company=r.company AND d.round=COALESCE(?2,(SELECT max(h.round) FROM company_drafts h WHERE h.job=r.job AND h.company=r.company AND h.body<>'' AND h.subject<>'')) AND d.body<>'' AND d.subject<>'' WHERE r.job=?1").map_err(err)?;
     let values = q
         .query_map(params![id, round], |r| {
             Ok((r.get(0)?, (r.get(1)?, r.get(2)?)))
@@ -1747,6 +1884,94 @@ mod tests {
             z.write_all(contents.as_bytes()).unwrap();
         }
         z.finish().unwrap();
+    }
+
+    #[test]
+    fn skipping_cancels_a_claim_and_blanks_all_rows_without_deleting_drafts() {
+        let dir = tempfile::tempdir().unwrap();
+        crate::TEST_HOME.with(|h| h.replace(Some(dir.path().into())));
+        initialize().unwrap();
+        let file = dir.path().join("skip.xlsx");
+        example(&file);
+        let mapping = workbook::Columns {
+            company: 4,
+            source: 1,
+            member: None,
+            website: None,
+            header_row: Some(3),
+        };
+        let id = import(&file, "Clients", "Template", "Routes", mapping).unwrap();
+        run(id, 0, None).unwrap();
+        let first = search().unwrap().unwrap();
+        assert_eq!(first.name, "Repeat Forwarding");
+        assert_eq!(set_companies_skipped(id, &[first.id], true).unwrap(), 1);
+        assert!(!attempt_active(first.id, first.revision, "searching").unwrap());
+        let second = search().unwrap().unwrap();
+        assert_ne!(first.id, second.id);
+        stop(id).unwrap();
+        let connection = open().unwrap();
+        connection.execute("UPDATE companies SET status='review',body='Saved body',subject='Saved subject' WHERE id=?", [first.id]).unwrap();
+        rounds::record(&connection, id, first.id, true).unwrap();
+        let page = detail(id, 0, "skipped", "", 10).unwrap();
+        assert_eq!(page.job.skipped, 1);
+        assert_eq!(page.companies[0].id, first.id);
+        assert_eq!(enqueue_regeneration(id, &[first.id]).unwrap().added, 0);
+        assert!(run_round(id, "failed", None).is_err());
+        for (name, round) in [("all.xlsx", None), ("round.xlsx", Some(1))] {
+            let output = dir.path().join(name);
+            export_round(id, &output, round).unwrap();
+            let book = workbook::read(&output, "Clients", mapping).unwrap();
+            let rows: Vec<_> = book
+                .rows
+                .iter()
+                .filter(|r| [4, 9].contains(&r.num))
+                .collect();
+            assert_eq!(rows.len(), 2);
+            assert!(
+                rows.iter()
+                    .all(|row| row.body.is_empty() && row.subject.is_empty())
+            );
+        }
+        assert_eq!(set_companies_skipped(id, &[first.id], false).unwrap(), 1);
+        assert_eq!(company_detail(id, first.id).unwrap().body, "Saved body");
+        assert_eq!(run_round(id, "failed", None).unwrap(), 1);
+        assert_eq!(search().unwrap().unwrap().id, first.id);
+    }
+
+    #[test]
+    fn processing_location_uses_claim_order_and_actual_list_page() {
+        let dir = tempfile::tempdir().unwrap();
+        crate::TEST_HOME.with(|h| h.replace(Some(dir.path().into())));
+        initialize().unwrap();
+        let connection = open().unwrap();
+        connection.execute("INSERT INTO jobs(id,name,sheet,fingerprint,snapshot,original,template,routes) VALUES (1,'Example','Clients','example','','','','')", []).unwrap();
+        for id in 1..=22 {
+            connection.execute(
+                "INSERT INTO companies(id,job,company_key,name,first_row,row_count,sources,member_ids,websites) VALUES (?1,1,?2,?2,?3,1,'WCA','[]','[]')",
+                params![id, format!("Company {id}"), id * 11],
+            ).unwrap();
+        }
+        connection.execute("UPDATE companies SET status='generating',lease=unixepoch()+240,work_order=1 WHERE id=22", []).unwrap();
+        connection.execute("UPDATE companies SET status='searching',lease=unixepoch()+90,work_order=2 WHERE id=12", []).unwrap();
+        assert!(renew_generation(22, 0).unwrap());
+        assert_eq!(
+            processing_location(1, 10).unwrap(),
+            Some(ProcessingLocation {
+                company_id: 12,
+                offset: 10
+            })
+        );
+        connection
+            .execute("UPDATE companies SET lease=0 WHERE id=12", [])
+            .unwrap();
+        assert_eq!(
+            processing_location(1, 10).unwrap(),
+            Some(ProcessingLocation {
+                company_id: 22,
+                offset: 20
+            })
+        );
+        assert_eq!(processing_location(2, 10).unwrap(), None);
     }
 
     #[test]

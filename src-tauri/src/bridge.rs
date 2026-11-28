@@ -1,10 +1,9 @@
-use crate::{Result, db, err, home};
+use crate::{Result, channel::Channel, db, err, home};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use tauri::Manager;
-const HOST: &str = "com.chimon.outreach";
 const MANIFEST: &str = include_str!("../../extension/manifest.json");
 pub fn expected_version() -> &'static str {
     static VERSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
@@ -22,10 +21,28 @@ const FILES: &[(&str, &str)] = &[
     ("popup.html", include_str!("../../extension/popup.html")),
     ("popup.js", include_str!("../../extension/popup.js")),
 ];
-pub fn origin() -> String {
-    let p: Value = serde_json::from_str(include_str!("../../extension/identity.json"))
-        .expect("extension identity");
-    format!("chrome-extension://{}/", p["id"].as_str().unwrap())
+fn identity(channel: Channel) -> Value {
+    serde_json::from_str(channel.extension_identity()).expect("extension identity")
+}
+
+pub fn origin(channel: Channel) -> String {
+    let identity = identity(channel);
+    format!(
+        "chrome-extension://{}/",
+        identity["id"].as_str().expect("extension ID")
+    )
+}
+
+fn extension_manifest(channel: Channel) -> Result<String> {
+    match channel {
+        Channel::Production => Ok(MANIFEST.to_owned()),
+        Channel::Test => {
+            let mut manifest: Value = serde_json::from_str(MANIFEST).map_err(err)?;
+            manifest["name"] = json!("CHIMON 开发信工作台（测试版）");
+            manifest["key"] = identity(channel)["key"].clone();
+            serde_json::to_string_pretty(&manifest).map_err(err)
+        }
+    }
 }
 fn write_if_changed(path: &Path, contents: &[u8]) -> Result<()> {
     if std::fs::read(path).as_deref().ok() == Some(contents) {
@@ -62,7 +79,9 @@ pub fn install(app: &tauri::AppHandle) -> Result<String> {
     let h = home()?;
     let path = h.join("chrome-host.json");
     let exe = native_host_executable(&h)?;
-    let host = json!({"name":HOST,"description":"Chimon Outreach Browser Bridge","path":exe,"type":"stdio","allowed_origins":[origin()]});
+    let channel = Channel::current();
+    let host_name = channel.native_host();
+    let host = json!({"name":host_name,"description":"Chimon Outreach Browser Bridge","path":exe,"type":"stdio","allowed_origins":[origin(channel)]});
     write_if_changed(&path, &serde_json::to_vec_pretty(&host).map_err(err)?)?;
     #[cfg(windows)]
     use std::os::windows::process::CommandExt;
@@ -72,7 +91,7 @@ pub fn install(app: &tauri::AppHandle) -> Result<String> {
     let result = cmd
         .arg("add")
         .arg(format!(
-            r"HKCU\Software\Google\Chrome\NativeMessagingHosts\{HOST}"
+            r"HKCU\Software\Google\Chrome\NativeMessagingHosts\{host_name}"
         ))
         .args(["/ve", "/t", "REG_SZ", "/d"])
         .arg(path)
@@ -87,7 +106,12 @@ pub fn install(app: &tauri::AppHandle) -> Result<String> {
     for (name, contents) in FILES {
         write_if_changed(&folder.join(name), contents.as_bytes())?;
     }
-    write_if_changed(&folder.join("manifest.json"), MANIFEST.as_bytes())?;
+    let browser_config = format!("export const nativeHost = '{host_name}';\n");
+    write_if_changed(&folder.join("native-host.js"), browser_config.as_bytes())?;
+    write_if_changed(
+        &folder.join("manifest.json"),
+        extension_manifest(channel)?.as_bytes(),
+    )?;
     Ok(folder.to_string_lossy().into_owned())
 }
 pub(crate) fn message(v: Value) -> Result<Value> {

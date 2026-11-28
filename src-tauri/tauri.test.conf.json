@@ -1,0 +1,20 @@
+{
+  "productName": "Chimon Outreach Test",
+  "identifier": "com.chimon.outreach.test",
+  "build": {
+    "beforeDevCommand": "npm run dev -- --port 1421",
+    "devUrl": "http://localhost:1421"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "CHIMON · 开发信工作台（测试版）",
+        "width": 1260,
+        "height": 840,
+        "minWidth": 760,
+        "minHeight": 600,
+        "theme": "Dark"
+      }
+    ]
+  }
+}

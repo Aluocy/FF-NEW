@@ -1,10 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod bridge;
+mod channel;
 mod db;
 mod model;
 mod workbook;
 mod writing;
 
+use channel::Channel;
 use serde::Serialize;
 use std::{
     fs::{File, OpenOptions},
@@ -18,13 +20,20 @@ type Result<T> = std::result::Result<T, String>;
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Result<T> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(err)?
+}
 fn home() -> Result<PathBuf> {
     #[cfg(test)]
     if let Some(p) = TEST_HOME.with(|h| h.borrow().clone()) {
         return Ok(p);
     }
     dirs::data_local_dir()
-        .map(|p| p.join("ChimonOutreach"))
+        .map(|p| p.join(Channel::current().data_folder()))
         .ok_or_else(|| "无法定位本地数据目录".into())
 }
 fn open_desktop_lock(dir: &Path) -> io::Result<File> {
@@ -74,6 +83,7 @@ struct Worker(AtomicBool);
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Settings {
+    test_version: bool,
     key_saved: bool,
     base_url: &'static str,
     model: &'static str,
@@ -84,29 +94,33 @@ struct Settings {
     lookup_protection: db::LookupProtection,
 }
 #[tauri::command]
-fn settings() -> Result<Settings> {
-    Ok(Settings {
-        key_saved: model::key()?.is_some(),
-        base_url: model::BASE_URL,
-        model: model::MODEL,
-        reasoning: model::REASONING,
-        bridge_status: db::browser_status(bridge::expected_version())?,
-        bridge_version: bridge::expected_version(),
-        concurrency: db::concurrency()?,
-        lookup_protection: db::lookup_protection()?,
+async fn settings() -> Result<Settings> {
+    blocking(move || {
+        Ok(Settings {
+            test_version: Channel::current() == Channel::Test,
+            key_saved: model::key()?.is_some(),
+            base_url: model::BASE_URL,
+            model: model::MODEL,
+            reasoning: model::REASONING,
+            bridge_status: db::browser_status(bridge::expected_version())?,
+            bridge_version: bridge::expected_version(),
+            concurrency: db::concurrency()?,
+            lookup_protection: db::lookup_protection()?,
+        })
     })
+    .await
 }
 #[tauri::command]
-fn save_concurrency(value: usize) -> Result<()> {
-    db::set_concurrency(value)
+async fn save_concurrency(value: usize) -> Result<()> {
+    blocking(move || db::set_concurrency(value)).await
 }
 #[tauri::command]
-fn save_lookup_protection(enabled: bool, threshold: u32) -> Result<()> {
-    db::set_lookup_protection(enabled, threshold)
+async fn save_lookup_protection(enabled: bool, threshold: u32) -> Result<()> {
+    blocking(move || db::set_lookup_protection(enabled, threshold)).await
 }
 #[tauri::command]
-fn save_key(api_key: String) -> Result<()> {
-    model::save(&api_key)
+async fn save_key(api_key: String) -> Result<()> {
+    blocking(move || model::save(&api_key)).await
 }
 #[tauri::command]
 async fn test_model() -> Result<()> {
@@ -157,11 +171,11 @@ async fn import_file(
     .map_err(err)?
 }
 #[tauri::command]
-fn jobs() -> Result<Vec<db::Job>> {
-    db::jobs()
+async fn jobs() -> Result<Vec<db::Job>> {
+    blocking(move || db::jobs()).await
 }
 #[tauri::command]
-fn job_detail(
+async fn job_detail(
     id: i64,
     offset: usize,
     filter: String,
@@ -169,19 +183,23 @@ fn job_detail(
     page_size: usize,
     round: Option<i64>,
 ) -> Result<db::Detail> {
-    db::detail_round(id, offset, &filter, &search, page_size, round)
+    blocking(move || db::detail_round(id, offset, &filter, &search, page_size, round)).await
 }
 #[tauri::command]
-fn pause_job(id: i64) -> Result<()> {
-    db::pause(id)
+async fn processing_location(id: i64, page_size: usize) -> Result<Option<db::ProcessingLocation>> {
+    blocking(move || db::processing_location(id, page_size)).await
 }
 #[tauri::command]
-fn stop_job(id: i64) -> Result<()> {
-    db::stop(id)
+async fn pause_job(id: i64) -> Result<()> {
+    blocking(move || db::pause(id)).await
 }
 #[tauri::command]
-fn retry_lookups(id: i64) -> Result<usize> {
-    db::retry_lookups(id)
+async fn stop_job(id: i64) -> Result<()> {
+    blocking(move || db::stop(id)).await
+}
+#[tauri::command]
+async fn retry_lookups(id: i64) -> Result<usize> {
+    blocking(move || db::retry_lookups(id)).await
 }
 fn ensure_key() -> Result<()> {
     if model::key()?.is_none() {
@@ -190,23 +208,32 @@ fn ensure_key() -> Result<()> {
     Ok(())
 }
 #[tauri::command]
-fn retry_review_and_continue(id: i64) -> Result<usize> {
-    ensure_key()?;
-    db::retry_review_and_continue(id)
+async fn retry_review_and_continue(id: i64) -> Result<usize> {
+    blocking(move || {
+        ensure_key()?;
+        db::retry_review_and_continue(id)
+    })
+    .await
 }
 #[tauri::command]
-fn run_job(id: i64, limit: usize, start_row: Option<usize>) -> Result<()> {
-    ensure_key()?;
-    db::run(id, limit, start_row)
+async fn run_job(id: i64, limit: usize, start_row: Option<usize>) -> Result<()> {
+    blocking(move || {
+        ensure_key()?;
+        db::run(id, limit, start_row)
+    })
+    .await
 }
 #[tauri::command]
-fn regenerate_job(id: i64, mode: String, next: Option<db::rounds::Next>) -> Result<usize> {
-    ensure_key()?;
-    db::run_round(id, &mode, next)
+async fn regenerate_job(id: i64, mode: String, next: Option<db::rounds::Next>) -> Result<usize> {
+    blocking(move || {
+        ensure_key()?;
+        db::run_round(id, &mode, next)
+    })
+    .await
 }
 #[tauri::command]
-fn writing_setup(id: i64, round: Option<i64>) -> Result<db::rounds::Setup> {
-    db::rounds::setup(id, round)
+async fn writing_setup(id: i64, round: Option<i64>) -> Result<db::rounds::Setup> {
+    blocking(move || db::rounds::setup(id, round)).await
 }
 #[tauri::command]
 fn default_writing_rules() -> writing::Rules {
@@ -229,38 +256,48 @@ async fn save_template(id: i64, path: Option<String>) -> Result<()> {
     .map_err(err)?
 }
 #[tauri::command]
-fn save_writing_rules(id: i64, rules: writing::Rules) -> Result<()> {
-    db::rounds::set_rules(id, rules)
+async fn save_writing_rules(id: i64, rules: writing::Rules) -> Result<()> {
+    blocking(move || db::rounds::set_rules(id, rules)).await
 }
 #[tauri::command]
-fn company_versions(id: i64, company: i64) -> Result<Vec<db::rounds::Version>> {
-    db::rounds::history(id, company)
+async fn company_versions(id: i64, company: i64) -> Result<Vec<db::rounds::Version>> {
+    blocking(move || db::rounds::history(id, company)).await
 }
 #[tauri::command]
-fn delete_draft_history(id: i64, round: Option<i64>, company: Option<i64>) -> Result<usize> {
-    db::rounds::delete_history(id, round, company)
+async fn delete_draft_history(id: i64, round: Option<i64>, company: Option<i64>) -> Result<usize> {
+    blocking(move || db::rounds::delete_history(id, round, company)).await
 }
 #[tauri::command]
-fn enqueue_regeneration(id: i64, companies: Vec<i64>) -> Result<db::Enqueued> {
-    ensure_key()?;
-    db::enqueue_regeneration(id, &companies)
+async fn enqueue_regeneration(id: i64, companies: Vec<i64>) -> Result<db::Enqueued> {
+    blocking(move || {
+        ensure_key()?;
+        db::enqueue_regeneration(id, &companies)
+    })
+    .await
 }
 #[tauri::command]
-fn run_queued(id: i64) -> Result<()> {
-    ensure_key()?;
-    db::run_queued(id)
+async fn run_queued(id: i64) -> Result<()> {
+    blocking(move || {
+        ensure_key()?;
+        db::run_queued(id)
+    })
+    .await
 }
 #[tauri::command]
-fn company_detail(id: i64, company: i64) -> Result<db::Company> {
-    db::company_detail(id, company)
+async fn company_detail(id: i64, company: i64) -> Result<db::Company> {
+    blocking(move || db::company_detail(id, company)).await
 }
 #[tauri::command]
-fn retry_item(id: i64, company: i64) -> Result<()> {
-    db::retry(id, company)
+async fn set_companies_skipped(id: i64, companies: Vec<i64>, skipped: bool) -> Result<usize> {
+    blocking(move || db::set_companies_skipped(id, &companies, skipped)).await
 }
 #[tauri::command]
-fn save_profile(id: i64, company: i64, profile: db::Profile) -> Result<()> {
-    db::manual(id, company, profile)
+async fn retry_item(id: i64, company: i64) -> Result<()> {
+    blocking(move || db::retry(id, company)).await
+}
+#[tauri::command]
+async fn save_profile(id: i64, company: i64, profile: db::Profile) -> Result<()> {
+    blocking(move || db::manual(id, company, profile)).await
 }
 #[tauri::command]
 async fn export_job(id: i64, path: String, round: Option<i64>) -> Result<()> {
@@ -269,19 +306,22 @@ async fn export_job(id: i64, path: String, round: Option<i64>) -> Result<()> {
         .map_err(err)?
 }
 #[tauri::command]
-fn chrome_setup(app: tauri::AppHandle) -> Result<String> {
-    bridge::install(&app)
+async fn chrome_setup(app: tauri::AppHandle) -> Result<String> {
+    blocking(move || bridge::install(&app)).await
 }
 #[tauri::command]
-fn open_directory(path: String) -> Result<()> {
-    if Path::new(&path) != home()?.join("chrome-extension") {
-        return Err("目录不受支持".into());
-    }
-    std::process::Command::new("explorer.exe")
-        .arg(path)
-        .spawn()
-        .map_err(err)?;
-    Ok(())
+async fn open_directory(path: String) -> Result<()> {
+    blocking(move || {
+        if Path::new(&path) != home()?.join("chrome-extension") {
+            return Err("目录不受支持".into());
+        }
+        std::process::Command::new("explorer.exe")
+            .arg(path)
+            .spawn()
+            .map_err(err)?;
+        Ok(())
+    })
+    .await
 }
 
 struct Flight {
@@ -350,9 +390,16 @@ async fn process(app: tauri::AppHandle) {
     }
 }
 fn main() {
-    let origin = bridge::origin();
-    if std::env::args().skip(1).any(|v| v == origin) {
-        bridge::serve();
+    let context = tauri::generate_context!();
+    Channel::initialize(&context.config().identifier);
+    let channel = Channel::current();
+    if let Some(origin) = std::env::args()
+        .skip(1)
+        .find(|arg| arg.starts_with("chrome-extension://"))
+    {
+        if origin == bridge::origin(channel) {
+            bridge::serve();
+        }
         return;
     }
     let Ok(dir) = home() else {
@@ -396,6 +443,7 @@ fn main() {
             import_file,
             jobs,
             job_detail,
+            processing_location,
             pause_job,
             stop_job,
             retry_lookups,
@@ -412,13 +460,14 @@ fn main() {
             enqueue_regeneration,
             run_queued,
             company_detail,
+            set_companies_skipped,
             retry_item,
             save_profile,
             export_job,
             chrome_setup,
             open_directory
         ])
-        .build(tauri::generate_context!());
+        .build(context);
     match result {
         Ok(app) => app.run(move |app, event| match event {
             tauri::RunEvent::WindowEvent {

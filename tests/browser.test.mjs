@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {choose,searchUrl,searchTerms,listPage,fuzzyName,fuzzyTerms,matchingContact,submitWca,profilePage,verifyContactProfile,verifyProfile} from '../extension/lookup.js';
+test('WCA corroborates similarly named listings with a detail member ID or official site', () => {
+  const task = {source: 'WCA', name: 'Aero Africa', memberIds: ['40762'], websites: ['https://aero.example']};
+  const listing = candidate('https://www.wcaworld.com/directory/members/40762', 'Aero Africa West');
+  const profile = {actualName: 'Aero Africa West', memberId: '40762', websites: []};
+  assert.equal(verifyContactProfile(task, listing, profile), '会员号');
+  assert.equal(verifyContactProfile(task, listing, {...profile, memberId: '', websites: ['https://www.aero.example']}), '官网');
+  assert.equal(verifyContactProfile(task, listing, {...profile, actualName: 'Different Freight'}), '');
+  assert.equal(verifyContactProfile(task, listing, {...profile, memberId: '40763', websites: ['https://www.aero.example']}, '40762', true), '');
+});
 const candidate=(url,name,memberId='',website='')=>({url,name,memberId,website});
 test('does not guess between duplicate names without an identifier',()=>{
   const a=candidate('A','Aero Africa','31'), b=candidate('B','Aero Africa','44');
@@ -279,7 +288,7 @@ test('cleans query tabs, continues across sites after a company risk flag, and p
     duplicateContact=true;
     const ambiguous=await run({id:8,source:'WCA',name:'Dup Freight',contacts:{emails:['WEST@EXAMPLE.COM']}});
     assert.equal(ambiguous.status,'review');
-    assert.match(ambiguous.note,/多个详情有相同联系方式/);
+    assert.match(ambiguous.note,/多个详情均匹配已有身份信息/);
     const empty=await run({id:9,source:'WCA',name:'Nothing Found'});
     assert.equal(empty.status,'missing');
     const start=navigations.length;

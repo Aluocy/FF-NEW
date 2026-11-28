@@ -2,16 +2,14 @@
 
 这个项目把 Excel 里的客户行归并成公司，从 JCtrans / WCA 查找公司资料，结合 CHIMON 的参考资料生成英文开发信，最后将正文和标题回填到一份新的 Excel。它是 Windows 单机应用，每位用户使用自己的 Excel、Chrome 登录和模型 API Key。
 
-## 先把应用跑起来
-
-在 PowerShell 中运行：
+## 先把测试版跑起来
 
 ```powershell
-Set-Location -LiteralPath 'D:\FF\email'
-npm.cmd run tauri -- dev
+Set-Location -LiteralPath 'D:\FF\email-test'
+npm.cmd run dev:test
 ```
 
-Tauri 会同时启动 Vite 和 Rust 桌面端。单独运行 `npm.cmd run dev` 只显示页面，不能调用读取 Excel、数据库和模型的 Tauri 命令。源码或 Chrome 桥接有更新时，退出旧工作台，在开发版点「准备 Chrome 扩展」；到 Chrome 扩展页重新加载现有 CHIMON 扩展，再点「连接工作台」。模型 Key 在工作台设置里填写，Windows 凭据管理器保管。开发迭代用上述命令，NSIS 在验收后单独构建。
+Tauri 会启动测试端口上的 Vite 和 Rust 桌面端。单独运行 `npm.cmd run dev` 可以预览网页界面。测试 Chrome、模型 Key、分支及发布命令见 [测试与发布](TEST_AND_RELEASE.md)。
 
 ## 先认清三条路径
 

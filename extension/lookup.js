@@ -88,10 +88,11 @@ export function verifyContactProfile(task,candidate,page,expectedId='',fuzzy=fal
   const actual=page.actualName;
   const translated=task.source==='JC'&&!page.risk&&/\p{Script=Han}/u.test(actual)!==/\p{Script=Han}/u.test(candidate.name);
   if(!translated&&(!matches(task.name,actual)||!matches(candidate.name,actual)))return '';
-  if(expectedId&&page.memberId&&numericId(page.memberId)!==expectedId)return '';
-  const contact=matchingContact(task.contacts,page.contacts);
-  if(contact||!fuzzy)return contact;
-  if(page.memberId&&lookupIds(task).includes(numericId(page.memberId)))return '会员号';
+  const detailId = numericId(page.memberId);
+  if (expectedId && detailId !== expectedId) return '';
+  const contact = matchingContact(task.contacts, page.contacts);
+  if (contact || (!fuzzy && task.source !== 'WCA')) return contact;
+  if (detailId && lookupIds(task).includes(detailId)) return '会员号';
   const sites=(task.websites||[]).map(host).filter(Boolean);
   return (page.websites||[]).map(host).some(site=>site&&sites.includes(site))?'官网':'';
 }
@@ -316,7 +317,9 @@ export function profilePage(source,candidate){
   const riskNote='JCtrans 有风险提示；已核对公司身份并读取页面上的公司资料。';
   const nonMember=source==='JC'&&/\b(?:it is not a jctrans member|not (?:a |an )?(?:current )?jctrans member|non[- ]member of jctrans)\b|非\s*JCtrans\s*会员/i.test(t(main));
   const wcaProfile=source==='WCA'?[...main.querySelectorAll('.profile_headline')].find(e=>/^profile\s*[:：]?$/i.test(t(e))):null;
-  const actual=t(main.querySelector(source==='WCA'?'.company_name .company':'.companyProfile h2, .companyProfile h1')) || (uid&&(field('nameEn')||field('nameCn')||t(document.querySelector('#seo_compname')))) || ((nonMember||risk)?t(main.querySelector('.company-name, .companyName, [itemprop="name"]'))||(nonMember&&!risk?t(main.querySelector('h1')):''):'') || '';
+  const wcaHeading = source === 'WCA' ? main.querySelector('.company_name .company') : null;
+  const wcaName = source === 'WCA' ? t(wcaHeading) || t(main.querySelector('.member-name, .member_name, h1.company_name, h2.company_name, [itemprop="name"]')) : '';
+  const actual=(source==='WCA'?wcaName:t(main.querySelector('.companyProfile h2, .companyProfile h1'))) || (uid&&(field('nameEn')||field('nameCn')||t(document.querySelector('#seo_compname')))) || ((nonMember||risk)?t(main.querySelector('.company-name, .companyName, [itemprop="name"]'))||(nonMember&&!risk?t(main.querySelector('h1')):''):'') || '';
   const memberId=source==='WCA'?location.pathname.match(/\/members\/(\d+)/i)?.[1]||'':(field('memberCode')||t(main).match(/(?:\bmember(?:ship)?\s*(?:id|no\.?|number)|会员\s*(?:ID|编号))\s*[:：#]?\s*(\d+)\b/i)?.[1]||'');
   const publicFacts=v=>clean(v).split('\n').map(s=>s.trim()).filter(s=>s&&!/^(?:it is |this company is )?not (?:a )?jctrans member[.!。]?$/i.test(s)&&!/^非\s*JCtrans\s*会员[.!。]?$/i.test(s)).join('\n');
   let description=clean(t(main.querySelector('#company-description'))).slice(0,4200)||clean(t(wcaProfile?.nextElementSibling)).slice(0,4200)||byHeading(/^(?:公司简介|company (?:profile|introduction|overview)|profile|about (?:us|the company))\s*[:：]?$/i)||clean(t(main.querySelector('.companyProfile [class*="content"],#companyProfile,.company-profile-text,#profileDescription,.member-description'))).slice(0,4200)||plain(field('profile')||field('profileTranslation')||field('description')).slice(0,4200);
@@ -325,7 +328,7 @@ export function profilePage(source,candidate){
   if(!country)country=t(main.querySelector('[data-country], .member-country, .company-country')).slice(0,100);
   if(source==='WCA'){
     if(!country){
-      const heading=main.querySelector('.company_name .company');
+      const heading=wcaHeading;
       const place=heading?.nextSibling?.nodeType===3?heading.nextSibling.textContent.trim():'';
       if(place.startsWith(','))country=place.slice(1).trim().slice(0,120);
     }

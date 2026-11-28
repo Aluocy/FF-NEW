@@ -1,4 +1,4 @@
-use crate::{Result, db::Generation, err};
+use crate::{Result, channel::Channel, db::Generation, err};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -6,7 +6,7 @@ pub const BASE_URL: &str = "https://api.liu-dada.com/v1";
 pub const MODEL: &str = "gpt-6.1-sol";
 pub const REASONING: &str = "xhigh";
 fn entry() -> Result<keyring::Entry> {
-    keyring::Entry::new("Chimon Outreach", "sub2api_openai").map_err(err)
+    keyring::Entry::new(Channel::current().credential_service(), "sub2api_openai").map_err(err)
 }
 pub fn key() -> Result<Option<String>> {
     match entry()?.get_password() {

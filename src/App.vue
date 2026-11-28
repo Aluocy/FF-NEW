@@ -4,18 +4,18 @@ import {invoke} from '@tauri-apps/api/core';
 import WritingRulesEditor from './WritingRules.vue';
 import {roundLabel,type DraftVersion,type RoundOverview,type WritingRules,type MailTemplate,type WritingSetup} from './writing';
 import {open,save} from '@tauri-apps/plugin-dialog';
-import {ArrowDownToLine,ArrowLeft,ArrowRight,ArrowUpRight,BookOpen,Check,ChevronDown,ChevronLeft,ChevronRight,Chrome,CircleAlert,FileSpreadsheet,FolderOpen,Inbox,KeyRound,Layers3,Mail,Pause,Play,Plus,RotateCcw,Search,Settings2,Sparkles,Square,X} from 'lucide-vue-next';
+import {ArrowDownToLine,ArrowLeft,ArrowRight,ArrowUpRight,BookOpen,Check,ChevronDown,ChevronLeft,ChevronRight,Chrome,CircleAlert,FileSpreadsheet,FolderOpen,Inbox,KeyRound,Layers3,LocateFixed,Mail,Pause,Play,Plus,RotateCcw,Search,Settings2,Sparkles,Square,X} from 'lucide-vue-next';
 
-type Job={id:number;name:string;sheet:string;status:string;total:number;rows:number;done:number;missing:number;review:number;working:number;created:number;nextRow:number;runNote:string;startRow:number;runMode:string;runTotal:number;runDone:number;runFailures:number;firstDataRow:number;lastDataRow:number;needsBrowser:boolean;regenQueued:number;searching:number;generating:number};
+type Job={id:number;name:string;sheet:string;status:string;total:number;rows:number;done:number;missing:number;review:number;working:number;created:number;nextRow:number;runNote:string;startRow:number;runMode:string;runTotal:number;runDone:number;runFailures:number;firstDataRow:number;lastDataRow:number;needsBrowser:boolean;regenQueued:number;searching:number;generating:number;skipped:number};
 type Profile={source:string;url:string;name:string;country:string;description:string;services:string;notice?:string};
-type Company={id:number;name:string;firstRow:number;rowCount:number;sources:string;status:string;body:string;subject:string;note:string;profile:Profile|null;queued:boolean;roundFailed:boolean;priorRound:number|null};
+type Company={id:number;name:string;firstRow:number;rowCount:number;sources:string;status:string;body:string;subject:string;note:string;profile:Profile|null;queued:boolean;roundFailed:boolean;priorRound:number|null;skipped:boolean};
 type Detail={job:Job;companies:Company[];matched:number;offset:number;roundOverview:RoundOverview};
 type Mapping={company:number;source:number;member:number|null;website:number|null;headerRow:number|null};
 type SheetPreview={columns:{number:number;label:string;title:string}[];headerRow:number;rows:{number:number;company:string;source:string;member:string;website:string}[];warning:string};
 type LookupProtection={enabled:boolean;threshold:number};
-type Pref={keySaved:boolean;baseUrl:string;model:string;reasoning:string;bridgeStatus:'connected'|'reload'|'disconnected';bridgeVersion:string;concurrency:number;lookupProtection:LookupProtection};
+type Pref={testVersion:boolean;keySaved:boolean;baseUrl:string;model:string;reasoning:string;bridgeStatus:'connected'|'reload'|'disconnected';bridgeVersion:string;concurrency:number;lookupProtection:LookupProtection};
 const desktop='__TAURI_INTERNALS__' in window;
-const page=ref<'work'|'settings'>('work'), list=ref<Job[]>([]), activeId=ref<number|null>(null), detail=ref<Detail|null>(null), pref=ref<Pref>({keySaved:false,baseUrl:'https://api.liu-dada.com/v1',model:'gpt-6.1-sol',reasoning:'xhigh',bridgeStatus:'disconnected',bridgeVersion:'',concurrency:1,lookupProtection:{enabled:true,threshold:3}});
+const page=ref<'work'|'settings'>('work'), list=ref<Job[]>([]), activeId=ref<number|null>(null), detail=ref<Detail|null>(null), pref=ref<Pref>({testVersion:false,keySaved:false,baseUrl:'https://api.liu-dada.com/v1',model:'gpt-6.1-sol',reasoning:'xhigh',bridgeStatus:'disconnected',bridgeVersion:'',concurrency:1,lookupProtection:{enabled:true,threshold:3}});
 const lookupProtectionOpen=ref(false), lookupProtectionEnabled=ref(true), lookupProtectionThreshold=ref<number|string>(3);
 const lookupProtectionDialog=ref<HTMLFormElement|null>(null), lookupProtectionButton=ref<HTMLButtonElement|null>(null);
 let lookupBackdropPointer:number|null=null, lookupBackdropClick=false;
@@ -24,6 +24,9 @@ const error=ref(''), ok=ref(''), busy=ref(''), filter=ref(''), search=ref(''), o
 const africa=():Mapping=>({company:2,source:14,member:3,website:12,headerRow:null});
 const mapping=ref<Mapping>(africa()), preset=ref<'africa'|'custom'>('africa'), sheetPreview=ref<SheetPreview|null>(null), loadingPreview=ref(false), previewError=ref('');
 const pageSize=ref(25), jumpInput=ref(''), selected=ref(new Set<number>());
+const locatedCompany = ref<number | null>(null);
+const locatingProcessing = ref(false);
+let revealLocatedCompany = false;
 type BatchMode='all'|'failed'|'next';
 const viewing=ref<number|null>(null), confirmBatch=ref<BatchMode|null>(null), batchTitle=ref(''), requirement=ref('');
 const roundOverview=computed(()=>detail.value?.roundOverview), currentRound=computed(()=>roundOverview.value?.rounds.find(r=>r.number===roundOverview.value?.currentRound));
@@ -38,7 +41,7 @@ const olderDraft=computed(()=>companyRound.value!==null&&companyRound.value!==cu
 const displayedMail=computed(()=>historical.value||olderDraft.value?pickedVersion.value:preview.value);
 const startInput=ref(''), availableColumns=ref<SheetPreview['columns']>([]);
 const current=computed(()=>detail.value?.job??null);
-const handled=computed(()=>current.value?current.value.done+current.value.missing+current.value.review:0);
+const handled=computed(()=>current.value?current.value.done+current.value.missing+current.value.review+current.value.skipped:0);
 const progress=computed(()=>current.value?.total?handled.value*100/current.value.total:0);
 const percent=computed(()=>progress.value===0||progress.value===100?progress.value+'%':(progress.value<1?'<1%':Math.min(99.9,Math.floor(progress.value*10)/10)+'%'));
 const runPending=computed(()=>!!current.value && current.value.runDone<current.value.runTotal);
@@ -61,20 +64,62 @@ const nearbyPages=computed(()=>{
 });
 const pageCompanies=computed(()=>detail.value?.companies||[]);
 const pagePicked=computed(()=>pageCompanies.value.filter(c=>selected.value.has(c.id)).length);
+async function markSelectedCompanies(skipped: boolean) {
+  const id = activeId.value;
+  const companies = [...selected.value];
+  if (id === null || !companies.length) return;
+  await act('mark-skipped', async () => {
+    const changed = await invoke<number>('set_companies_skipped', {id, companies, skipped});
+    if (activeId.value === id) selected.value.clear();
+    ok.value = skipped ? '已将 ' + changed + ' 家公司标为跳过。' : '已取消 ' + changed + ' 家公司的跳过标记。';
+  });
+}
 function toggleCompany(id:number,checked:boolean){if(checked)selected.value.add(id);else selected.value.delete(id);}
 function togglePage(checked:boolean){for(const c of pageCompanies.value)toggleCompany(c.id,checked);}
-function goPage(p:number){if(Number.isInteger(p))offset.value=(Math.min(pageCount.value,Math.max(1,p))-1)*pageSize.value;}
+function goPage(p: number) {
+  if (!Number.isInteger(p)) return;
+  locatedCompany.value = null;
+  offset.value = (Math.min(pageCount.value, Math.max(1, p)) - 1) * pageSize.value;
+}
+async function locateProcessing() {
+  const jobId = activeId.value;
+  const size = pageSize.value;
+  if (jobId === null || locatingProcessing.value) return;
+  locatingProcessing.value = true;
+  locatedCompany.value = null;
+  error.value = '';
+  ok.value = '';
+  try {
+    const target = await invoke<{companyId: number; offset: number} | null>('processing_location', {id: jobId, pageSize: size});
+    if (jobId !== activeId.value || size !== pageSize.value) return;
+    if (!target) {
+      ok.value = '当前没有正在搜索或生成的公司，请稍后再试。';
+      return;
+    }
+    viewing.value = null;
+    filter.value = '';
+    search.value = '';
+    offset.value = target.offset;
+    revealLocatedCompany = true;
+    locatedCompany.value = target.companyId;
+  } catch (e) {
+    error.value = String(e);
+  } finally {
+    locatingProcessing.value = false;
+  }
+}
 function jumpPage(){const input=jumpInput.value.trim();if(!/^\d+$/.test(input)||Number(input)<1||Number(input)>pageCount.value){error.value='请输入 1 至 '+pageCount.value+' 的页码。';return;}goPage(Number(input));jumpInput.value='';}
 const bridgeOnline=computed(()=>pref.value.bridgeStatus==='connected');
 const bridgeLabel=computed(()=>bridgeOnline.value?'已连接':pref.value.bridgeStatus==='reload'?'请重新加载扩展':'未连接');
 const nameOnly=(v:string)=>v.split(/[\\/]/).pop()||v;
 const jobLabels:Record<string,string>={ready:'待开始',running:'处理中',paused:'已暂停',stopped:'已结束',review:'待复核',done:'已完成'};
 const stateLabels:Record<string,string>={pending:'待查找',searching:'搜索中',ready:'资料已就绪',generating:'生成中',done:'已生成',missing:'未查到',review:'待复核'};
-const tabs=[['','全部公司'],['open','待处理'],['done','已生成'],['missing','未查到'],['review','待复核']];
-let timer:ReturnType<typeof setInterval>|undefined, request=0;
+const tabs=[['','全部公司'],['open','待处理'],['done','已生成'],['missing','未查到'],['review','待复核'],['skipped','已跳过']];
+let timer: ReturnType<typeof setInterval> | undefined, request = 0, refreshesInFlight = 0;
 async function refresh(){
   if(!desktop)return;
   const seq=++request, id=activeId.value, company=preview.value?.id;
+  refreshesInFlight++;
   try{
     const [j,p,d,c]=await Promise.all([invoke<Job[]>('jobs'),invoke<Pref>('settings'),id===null?null:invoke<Detail>('job_detail',{id,offset:offset.value,filter:filter.value,search:search.value,pageSize:pageSize.value,round:viewing.value}),id!==null&&company!==undefined?invoke<Company>('company_detail',{id,company}):null]);
     if(seq!==request||activeId.value!==id)return;
@@ -84,6 +129,7 @@ async function refresh(){
     if(c&&preview.value?.id===company&&!historical.value)preview.value=c;
     if(id!==null&&company!==undefined)void loadVersions(id,company);
   }catch(e){if(seq===request&&!error.value)error.value=String(e);}
+  finally { refreshesInFlight--; }
 }
 async function act(n:string,f:()=>Promise<void>){if(busy.value)return;busy.value=n;error.value='';ok.value='';try{if(!desktop)throw new Error('请在 Windows 桌面程序内操作。');await f();await refresh();}catch(e){error.value=String(e);}finally{busy.value='';}}
 function switchJob(id:number){selected.value.clear();jumpInput.value='';confirmBatch.value=null;viewing.value=null;management.value=false;setupModal.value=null;exportModal.value=false;deleteTarget.value=null;preview.value=null;manual.value=null;offset.value=0;activeId.value=id;filter.value='';search.value='';page.value='work';}
@@ -102,8 +148,23 @@ watch([infile,sheet,mapping,importOpen],([path,tab,cols,opened],_,onCleanup)=>{
 watch([infile,sheet],()=>{availableColumns.value=[];});
 const canImport=computed(()=>!!infile.value&&!loadingPreview.value&&!!sheetPreview.value&&!sheetPreview.value.warning&&!!sheetPreview.value.rows.length);
 watch([filter,search,pageSize],()=>{offset.value=0;jumpInput.value='';},{flush:'sync'});
+watch([activeId, filter, search, pageSize, viewing], () => {
+  locatedCompany.value = null;
+  revealLocatedCompany = false;
+}, {flush: 'sync'});
+watch([pageCompanies, locatedCompany], ([companies, id]) => {
+  if (!revealLocatedCompany || id === null || !companies.some(company => company.id === id)) return;
+  document.getElementById('company-row-' + id)?.scrollIntoView({block: 'center'});
+  revealLocatedCompany = false;
+}, {flush: 'post'});
 watch([activeId,offset,filter,search,pageSize,viewing],()=>void refresh());
-onMounted(()=>{void refresh();timer=setInterval(()=>void refresh(),1800);});onUnmounted(()=>clearInterval(timer));
+onMounted(() => {
+  void refresh();
+  timer = setInterval(() => {
+    if (!refreshesInFlight) void refresh();
+  }, 1800);
+});
+onUnmounted(() => clearInterval(timer));
 async function pick(which:'book'|'template'|'routes') {await act('pick',async()=>{const ext=which==='book'?'xlsx':which==='template'?'docx':'txt';const p=await open({multiple:false,filters:[{name:ext.toUpperCase(),extensions:[ext]}]});if(typeof p!=='string')return;if(which==='template'){template.value=p;return;}if(which==='routes'){routes.value=p;return;}const found=await invoke<string[]>('inspect',{path:p});if(!found.length)throw new Error('工作簿没有工作表');infile.value=p;sheets.value=found;sheet.value=found[0];});}
 async function create(){if(!canImport.value)return;await act('import',async()=>{const id=await invoke<number>('import_file',{path:infile.value,sheet:sheet.value,template:template.value||null,routes:routes.value||null,mapping:{...mapping.value}});switchJob(id);importOpen.value=false;infile.value='';sheet.value='';template.value='';routes.value='';ok.value='工作簿已导入';});}
 function keyReady(){
@@ -257,7 +318,7 @@ const count=(n:number)=>new Intl.NumberFormat('zh-CN').format(n);
    <div class="side-foot"><div class="dot green"></div><div><b>本机工作空间</b><small>Windows 单机版 · v0.1.0</small></div></div>
   </aside>
   <main>
-   <header class="top"><span>工作空间 <ChevronRight :size="12"/> <strong>{{page==='work'?'开发信工作台':'连接与设置'}}</strong></span><button class="connection" @click="page='settings'"><i class="dot" :class="bridgeOnline?'green':'gold'"></i><span>Chrome {{bridgeLabel}}</span></button></header>
+   <header class="top"><span>工作空间 <ChevronRight :size="12"/> <strong>{{page==='work'?'开发信工作台':'连接与设置'}}<template v-if="pref.testVersion">（测试版）</template></strong></span><button class="connection" @click="page='settings'"><i class="dot" :class="bridgeOnline?'green':'gold'"></i><span>Chrome {{bridgeLabel}}</span></button></header>
    <div class="workspace">
     <div v-if="error||ok" class="toast" :class="{error}" role="status"><component :is="error?CircleAlert:Check" :size="17"/><span>{{error||ok}}</span><button title="关闭通知" @click="error='';ok=''"><X :size="16"/></button></div>
     <template v-if="page==='work'">
@@ -303,12 +364,17 @@ const count=(n:number)=>new Intl.NumberFormat('zh-CN').format(n);
       <section class="table-card">
        <div class="table-top"><h3>{{historical&&shownRound?roundLabel(shownRound)+' · 公司稿件':'公司队列'}}</h3><div class="table-tools"><button v-if="historical" class="btn subdued" :disabled="!!busy" @click="openExport"><ArrowDownToLine :size="15"/>导出 Excel</button><button v-if="!historical&&current.review" class="btn gold-outline" :disabled="!!busy||running||repeatPending||trialPending||reviewPending||!!current.working" @click="retryReviewAndContinue"><RotateCcw :size="14"/>重跑待复核并继续</button><button v-if="!historical&&(current.missing||current.review)" class="btn subdued" :disabled="!!busy||running||repeatPending||trialPending||reviewPending||!!current.working" @click="retryLookups">重新查询失败项</button><label class="search"><Search :size="15"/><input v-model="search" placeholder="搜索公司" aria-label="搜索公司"></label></div></div>
        <div class="tabs"><button v-for="[k,label] in tabs" :key="k" :class="{current:filter===k}" @click="filter=k">{{historical&&k==='open'?'未生成':historical&&k==='review'?'失败':label}}</button></div>
-       <div v-if="!historical&&selected.size" class="selection-bar"><b>已选 {{count(selected.size)}} 家</b><button class="btn gold-outline" :disabled="!!busy" @click="enqueueCompanies([...selected])"><RotateCcw :size="14"/>重新生成选中项</button><button class="text-btn" @click="selected.clear()">清空选择</button></div>
+       <div v-if="!historical&&selected.size" class="selection-bar"><b>已选 {{count(selected.size)}} 家</b><button class="btn gold-outline" :disabled="!!busy" @click="enqueueCompanies([...selected])"><RotateCcw :size="14"/>重新生成选中项</button><button class="btn subdued" :disabled="!!busy" @click="markSelectedCompanies(true)">跳过选中公司</button><button class="btn subdued" :disabled="!!busy" @click="markSelectedCompanies(false)">取消跳过</button><button class="text-btn" @click="selected.clear()">清空选择</button></div>
        <div class="table-scroll"><table><thead><tr><th v-if="!historical" class="select-col"><input type="checkbox" aria-label="选择本页公司" :checked="!!pageCompanies.length&&pagePicked===pageCompanies.length" :indeterminate="pagePicked>0&&pagePicked<pageCompanies.length" :disabled="!pageCompanies.length" @change="togglePage(($event.target as HTMLInputElement).checked)"></th><th>公司名称</th><th>来源</th><th>Excel 行</th><th>状态</th><th><span class="sr-only">打开</span></th></tr></thead><tbody>
-        <tr v-for="c in pageCompanies" :key="c.id" :class="{'selected-row':selected.has(c.id)}"><td v-if="!historical" class="select-col"><input type="checkbox" :checked="selected.has(c.id)" :aria-label="'选择 '+c.name" @change="toggleCompany(c.id,($event.target as HTMLInputElement).checked)"></td><td><button class="company-name" @click="openCompany(c)">{{c.name}}</button></td><td><span class="source" v-for="source in c.sources.split(',')" :key="source">{{source}}</span></td><td>{{c.firstRow}}<small v-if="c.rowCount>1"> · {{c.rowCount}} 条</small></td><td><span class="pill" :class="c.status">{{historical?(c.status==='done'?'已生成':c.status==='review'?'失败':'未生成'):stateLabels[c.status]}}</span><span v-if="shownRound" class="pill round-pill">V{{shownRound.number}}</span><span v-if="!historical&&c.roundFailed&&c.status==='done'" class="pill review round-pill">重做失败 · 保留本轮稿</span><button v-if="!historical&&!c.body&&c.priorRound" class="text-btn round-pill" @click="openCompany(c);companyRound=c.priorRound">查看 V{{c.priorRound}} 旧稿</button><span v-if="!historical&&c.queued&&!['searching','generating'].includes(c.status)" class="pill queued">待重生成</span></td><td><button class="icon-btn" :aria-label="'查看 '+c.name" @click="openCompany(c)"><ChevronRight :size="16"/></button></td></tr>
+        <tr v-for="c in pageCompanies" :key="c.id" :id="'company-row-' + c.id" :class="{'selected-row':selected.has(c.id),'located-row':locatedCompany===c.id}"><td v-if="!historical" class="select-col"><input type="checkbox" :checked="selected.has(c.id)" :aria-label="'选择 '+c.name" @change="toggleCompany(c.id,($event.target as HTMLInputElement).checked)"></td><td><button class="company-name" @click="openCompany(c)">{{c.name}}</button></td><td><span class="source" v-for="source in c.sources.split(',')" :key="source">{{source}}</span></td><td>{{c.firstRow}}<small v-if="c.rowCount>1"> · {{c.rowCount}} 条</small></td><td><span class="pill" :class="c.skipped?'skipped':c.status">{{c.skipped?'已跳过':historical?(c.status==='done'?'已生成':c.status==='review'?'失败':'未生成'):stateLabels[c.status]}}</span><span v-if="shownRound" class="pill round-pill">V{{shownRound.number}}</span><span v-if="!historical&&!c.skipped&&c.roundFailed&&c.status==='done'" class="pill review round-pill">重做失败 · 保留本轮稿</span><button v-if="!historical&&!c.skipped&&!c.body&&c.priorRound" class="text-btn round-pill" @click="openCompany(c);companyRound=c.priorRound">查看 V{{c.priorRound}} 旧稿</button><span v-if="!historical&&c.queued&&!['searching','generating'].includes(c.status)" class="pill queued">待重生成</span></td><td><button class="icon-btn" :aria-label="'查看 '+c.name" @click="openCompany(c)"><ChevronRight :size="16"/></button></td></tr>
        </tbody></table></div>
        <div v-if="!pageCompanies.length" class="empty-list">当前筛选下没有公司</div>
-       <div class="paging company-paging"><div><span>共 {{count(detail?.matched||0)}} 家</span><label>每页 <select v-model="pageSize" aria-label="每页显示公司数"><option v-for="size in [10,25,50,100]" :key="size" :value="size">{{size}} 家</option></select></label></div><div class="page-buttons" aria-label="公司列表页码"><button class="icon-btn" aria-label="上一页" :disabled="pageNumber===1" @click="goPage(pageNumber-1)"><ChevronLeft :size="16"/></button><template v-for="p in nearbyPages" :key="p"><button v-if="typeof p==='number'" class="icon-btn page-number" :class="{current:pageNumber===p}" :aria-current="pageNumber===p?'page':undefined" :aria-label="'第 '+p+' 页'" @click="goPage(p)">{{p}}</button><span v-else class="page-gap" aria-hidden="true">…</span></template><button class="icon-btn" aria-label="下一页" :disabled="pageNumber===pageCount" @click="goPage(pageNumber+1)"><ChevronRight :size="16"/></button></div><form class="page-jump" @submit.prevent="jumpPage"><label>跳至 <input v-model="jumpInput" type="text" inputmode="numeric" maxlength="7" :placeholder="String(pageNumber)" :disabled="pageCount===1" :aria-label="'跳到页码，最多 '+pageCount+' 页'"></label><button class="btn subdued" :disabled="pageCount===1||!jumpInput.trim()">前往</button></form></div>
+       <div class="paging company-paging"><div><span>共 {{count(detail?.matched||0)}} 家</span><label>每页 <select v-model="pageSize" aria-label="每页显示公司数"><option v-for="size in [10,25,50,100]" :key="size" :value="size">{{size}} 家</option></select></label></div><div class="page-buttons" aria-label="公司列表页码"><button class="icon-btn" aria-label="上一页" :disabled="pageNumber===1" @click="goPage(pageNumber-1)"><ChevronLeft :size="16"/></button><template v-for="p in nearbyPages" :key="p"><button v-if="typeof p==='number'" class="icon-btn page-number" :class="{current:pageNumber===p}" :aria-current="pageNumber===p?'page':undefined" :aria-label="'第 '+p+' 页'" @click="goPage(p)">{{p}}</button><span v-else class="page-gap" aria-hidden="true">…</span></template><button class="icon-btn" aria-label="下一页" :disabled="pageNumber===pageCount" @click="goPage(pageNumber+1)"><ChevronRight :size="16"/></button></div><form class="page-jump" @submit.prevent="jumpPage"><label>跳至 <input v-model="jumpInput" type="text" inputmode="numeric" maxlength="7" :placeholder="String(pageNumber)" :disabled="pageCount===1" :aria-label="'跳到页码，最多 '+pageCount+' 页'"></label><button class="btn subdued" :disabled="pageCount===1||!jumpInput.trim()">前往</button></form>
+        <button class="btn subdued locate-processing" :disabled="locatingProcessing||!current.working"
+          :title="current.working?'跳到最近开始搜索或生成的公司':'当前没有正在搜索或生成的公司'" @click="locateProcessing">
+          <LocateFixed :size="14"/>定位处理进度
+        </button>
+       </div>
       </section>
      </template>
      <template v-else>
@@ -383,7 +449,7 @@ const count=(n:number)=>new Intl.NumberFormat('zh-CN').format(n);
     <div class="modal-actions"><button class="btn pink-outline" :disabled="!!busy||(roundOverview?.rounds.length??0)<2" @click="deleteTarget={round:null,company:null,text:'清空本任务全部历史轮（'+count((roundOverview?.rounds.length??1)-1)+' 轮）？'}">清空本任务历史</button></div>
   </section></div>
   <div v-if="exportModal" class="veil" @click.self="exportModal=false"><section class="modal" role="dialog" aria-modal="true" aria-label="选择导出轮次"><div class="modal-head"><h2>导出 Excel</h2></div><label class="field">导出范围<select v-model="exportSelection"><option :value="null">每家公司的最新可用稿（可能来自不同轮）</option><option v-for="r in roundOverview?.rounds" :key="r.number" :value="r.number">{{roundLabel(r)}}</option></select></label><p v-if="exportSelection!==null">只写入 V{{exportSelection}} 的稿件；本轮没稿的两列留空。</p><div v-if="error" class="inline-error">{{error}}</div><div class="modal-actions"><button class="btn subdued" @click="exportModal=false">取消</button><button class="btn primary" :disabled="!!busy" @click="download">选择保存位置</button></div></section></div>
-  <div v-if="preview" class="veil drawer-veil" @click.self="preview=null;manual=null"><aside class="drawer" role="dialog" aria-modal="true" aria-label="公司与开发信详情"><div class="modal-head"><button class="icon-btn" title="返回" @click="preview=null;manual=null"><ArrowLeft :size="19"/></button><div><p class="eyebrow muted">公司资料</p><h2>{{preview.name}}</h2></div><button class="icon-btn" title="关闭" @click="preview=null;manual=null"><X :size="19"/></button></div><p class="drawer-meta"><span class="pill" :class="preview.status">{{stateLabels[preview.status]}}</span><span>第 {{preview.firstRow}} 行 · {{preview.rowCount}} 条记录</span></p><div class="company-history"><label class="field">查看这家公司的稿件<select v-model="companyRound"><option v-for="r in roundOverview?.rounds" :key="r.number" :value="r.number">{{roundLabel(r)}}</option></select></label><p v-if="olderDraft&&pickedVersion?.status==='failed'" class="notice">这一轮上次失败。{{pickedVersion.note}}</p><p v-if="olderDraft&&!pickedVersion" class="notice">这一轮没有保存这家公司的稿件。</p><div v-if="olderDraft&&pickedVersion" class="round-buttons"><button class="text-btn" :disabled="!!busy" @click="deleteTarget={round:companyRound,company:preview.id,text:'删除 '+preview.name+' 在 '+versionName(companyRound!)+' 的稿件？'}">删除这一版</button><button class="text-btn" :disabled="!!busy" @click="deleteTarget={round:null,company:preview.id,text:'清空 '+preview.name+' 的全部历史稿（'+versions.filter(v=>v.number!==currentRound?.number).length+' 版）？'}">清空这家公司的历史稿</button></div></div><p v-if="!historical&&!olderDraft&&preview.note" class="notice">{{preview.note}}</p><template v-if="manual"><div class="manual"><label class="field">来源<select v-model="manual.source"><option v-for="s in preview.sources.split(',')" :key="s">{{s}}</option></select></label><label class="field">公司详情网址<input v-model="manual.url" placeholder="https://…"></label><label class="field">所在地<input v-model="manual.country" placeholder="国家或地区"></label><label class="field">公司简介<textarea v-model="manual.description" rows="5"/></label><label class="field">服务范围<textarea v-model="manual.services" rows="3"/></label><div v-if="error" class="inline-error">{{error}}</div><div class="modal-actions"><button class="btn subdued" @click="manual=null">取消</button><button class="btn primary" :disabled="!!busy||!manual.url" @click="submitManual(preview)">保存公司资料</button></div></div></template><template v-else><section v-if="preview.profile" class="letter"><h3>{{preview.profile.source}} · {{preview.profile.country||'公司详情'}}</h3><p v-if="preview.profile.notice" class="notice">{{preview.profile.notice}}</p><p>{{preview.profile.description}}</p><p>{{preview.profile.services}}</p><button class="text-btn" @click="copy(preview.profile!.url)">复制详情网址</button></section><section v-if="displayedMail?.body&&displayedMail?.subject" class="letter"><span class="eyebrow muted">开发信标题</span><h3>{{displayedMail.subject}}</h3><span class="eyebrow muted">开发信正文</span><p class="letter-body">{{displayedMail.body}}</p><div class="actions"><div><button class="btn subdued" @click="copy(displayedMail.subject)">复制标题</button><button class="btn subdued" @click="copy(displayedMail.body)">复制正文</button><button v-if="!historical&&!olderDraft" class="btn gold-outline" :disabled="!!busy||preview.queued" @click="enqueueCompanies([preview.id])"><RotateCcw :size="15"/>{{preview.queued?'已排队重新生成':running||runPending?'加入重生成队列':'重新生成这家公司'}}</button></div></div></section><div v-else-if="!historical&&!olderDraft" class="actions"><div><button v-if="['review','missing'].includes(preview.status)" class="btn subdued" :disabled="!!busy||running" @click="retry(preview)">重新排队</button><button v-if="['review','missing','pending','ready'].includes(preview.status)" class="btn primary" :disabled="running" @click="beginManual(preview)">补录公司资料</button><button class="btn gold-outline" :disabled="!!busy||preview.queued" @click="enqueueCompanies([preview.id])"><RotateCcw :size="15"/>{{preview.queued?'已排队重新生成':running||runPending?'加入重生成队列':'重新生成这家公司'}}</button></div></div></template></aside></div>
+  <div v-if="preview" class="veil drawer-veil" @click.self="preview=null;manual=null"><aside class="drawer" role="dialog" aria-modal="true" aria-label="公司与开发信详情"><div class="modal-head"><button class="icon-btn" title="返回" @click="preview=null;manual=null"><ArrowLeft :size="19"/></button><div><p class="eyebrow muted">公司资料</p><h2>{{preview.name}}</h2></div><button class="icon-btn" title="关闭" @click="preview=null;manual=null"><X :size="19"/></button></div><p class="drawer-meta"><span class="pill" :class="preview.skipped?'skipped':preview.status">{{preview.skipped?'已跳过':stateLabels[preview.status]}}</span><span>第 {{preview.firstRow}} 行 · {{preview.rowCount}} 条记录</span></p><div class="company-history"><label class="field">查看这家公司的稿件<select v-model="companyRound"><option v-for="r in roundOverview?.rounds" :key="r.number" :value="r.number">{{roundLabel(r)}}</option></select></label><p v-if="olderDraft&&pickedVersion?.status==='failed'" class="notice">这一轮上次失败。{{pickedVersion.note}}</p><p v-if="olderDraft&&!pickedVersion" class="notice">这一轮没有保存这家公司的稿件。</p><div v-if="olderDraft&&pickedVersion" class="round-buttons"><button class="text-btn" :disabled="!!busy" @click="deleteTarget={round:companyRound,company:preview.id,text:'删除 '+preview.name+' 在 '+versionName(companyRound!)+' 的稿件？'}">删除这一版</button><button class="text-btn" :disabled="!!busy" @click="deleteTarget={round:null,company:preview.id,text:'清空 '+preview.name+' 的全部历史稿（'+versions.filter(v=>v.number!==currentRound?.number).length+' 版）？'}">清空这家公司的历史稿</button></div></div><p v-if="!historical&&!olderDraft&&preview.note" class="notice">{{preview.note}}</p><template v-if="manual"><div class="manual"><label class="field">来源<select v-model="manual.source"><option v-for="s in preview.sources.split(',')" :key="s">{{s}}</option></select></label><label class="field">公司详情网址<input v-model="manual.url" placeholder="https://…"></label><label class="field">所在地<input v-model="manual.country" placeholder="国家或地区"></label><label class="field">公司简介<textarea v-model="manual.description" rows="5"/></label><label class="field">服务范围<textarea v-model="manual.services" rows="3"/></label><div v-if="error" class="inline-error">{{error}}</div><div class="modal-actions"><button class="btn subdued" @click="manual=null">取消</button><button class="btn primary" :disabled="!!busy||!manual.url" @click="submitManual(preview)">保存公司资料</button></div></div></template><template v-else><section v-if="preview.profile" class="letter"><h3>{{preview.profile.source}} · {{preview.profile.country||'公司详情'}}</h3><p v-if="preview.profile.notice" class="notice">{{preview.profile.notice}}</p><p>{{preview.profile.description}}</p><p>{{preview.profile.services}}</p><button class="text-btn" @click="copy(preview.profile!.url)">复制详情网址</button></section><section v-if="displayedMail?.body&&displayedMail?.subject" class="letter"><span class="eyebrow muted">开发信标题</span><h3>{{displayedMail.subject}}</h3><span class="eyebrow muted">开发信正文</span><p class="letter-body">{{displayedMail.body}}</p><div class="actions"><div><button class="btn subdued" @click="copy(displayedMail.subject)">复制标题</button><button class="btn subdued" @click="copy(displayedMail.body)">复制正文</button><button v-if="!historical&&!olderDraft&&!preview.skipped" class="btn gold-outline" :disabled="!!busy||preview.queued" @click="enqueueCompanies([preview.id])"><RotateCcw :size="15"/>{{preview.queued?'已排队重新生成':running||runPending?'加入重生成队列':'重新生成这家公司'}}</button></div></div></section><div v-else-if="!historical&&!olderDraft&&!preview.skipped" class="actions"><div><button v-if="['review','missing'].includes(preview.status)" class="btn subdued" :disabled="!!busy||running" @click="retry(preview)">重新排队</button><button v-if="['review','missing','pending','ready'].includes(preview.status)" class="btn primary" :disabled="running" @click="beginManual(preview)">补录公司资料</button><button class="btn gold-outline" :disabled="!!busy||preview.queued" @click="enqueueCompanies([preview.id])"><RotateCcw :size="15"/>{{preview.queued?'已排队重新生成':running||runPending?'加入重生成队列':'重新生成这家公司'}}</button></div></div></template></aside></div>
   <div v-if="deleteTarget" class="veil delete-veil"><section class="modal" role="alertdialog" aria-modal="true" aria-label="确认删除历史"><div class="modal-head"><h2>删除历史</h2></div><p>{{deleteTarget.text}}</p><p>删除后无法恢复；当前轮、原始 Excel、公司资料和写信设置保留。</p><div v-if="error" class="inline-error">{{error}}</div><div class="modal-actions"><button class="btn subdued" @click="deleteTarget=null">取消</button><button class="btn pink-outline" :disabled="!!busy" @click="removeHistory">确认删除</button></div></section></div>
  </div>
 </template>

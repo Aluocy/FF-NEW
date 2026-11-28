@@ -1,4 +1,5 @@
 import {choose,fuzzyName,fuzzyTerms,hasContacts,lookupIds,normalize,WCA_SITES,pageGate,profilePage,relatedCandidate,searchUrl,searchTerms,submitJc,submitWca,listPage,verifyContactProfile,verifyProfile} from './lookup.js';
+import {nativeHost} from './native-host.js';
 let port=null,timer=null,active=false,work=null,cleaning=false,status='未连接';
 const tabKey='outreachOwnedTabs';
 const tabs={directory:null,profile:null};
@@ -46,7 +47,7 @@ async function disconnect(){
 function connect(){
   if(port)return;
   try{
-    const connection=chrome.runtime.connectNative('com.chimon.outreach');port=connection;
+    const connection=chrome.runtime.connectNative(nativeHost);port=connection;
     connection.onMessage.addListener(msg=>{
       if(port!==connection)return;
       if(msg.error){icon('!',msg.error);return;}
@@ -203,7 +204,7 @@ async function details(w,candidate,expectedId='',evidence=''){
   if(r.accepted)return {profile:r.data.profile,evidenceMatch:!!evidence};
   if(evidence&&corroborate(r.data))return {evidenceMatch:true,diagnostic:`${candidate.name} 核对到身份，但未读到可用公司资料`};
   if(r.data?.risk)return {restricted:true,diagnostic:`${candidate.name} 出现 JC 风险提示，未读到可核对的公司资料`};
-  if(evidence&&r.data?.profile)return {diagnostic:`${candidate.name} 未核对到相同的${evidence==='fuzzy'?'联系方式、会员号或官网':'邮箱或电话'}`};
+  if(evidence&&r.data?.profile)return {diagnostic:`${candidate.name} 未核对到相同的${evidence==='fuzzy'||task.source==='WCA'?'联系方式、会员号或官网':'邮箱或电话'}`};
   if(r.data?.nonMember&&!r.data.profile)return {diagnostic:`${candidate.name} 的非会员详情未找到可用简介或服务信息`};
   if(r.data?.profile)return {diagnostic:`${candidate.name} 的详情页名称或会员号未能确认`};
   return {diagnostic:`${candidate.name} 的详情：${r.data?'未读到简介、服务范围或所在地':r.diagnostic}`};
@@ -256,8 +257,12 @@ async function process(w){
       let candidates=byId?(task.source==='JC'?possible.filter(c=>!c.memberId||normalize(c.memberId)===term):(idsMatch.length?idsMatch:fuzzyMatches))
         :fuzzy?fuzzyMatches:hit.match?[hit.match]:possible;
       candidates=[...new Map(candidates.map(c=>[c.url,c])).values()];
-      if(evidence==='contacts'&&!hasContacts(task.contacts)){
-        review=true;notes.push(`${label}：有候选，工作簿未读到可核对的邮箱或电话`);continue;
+      const canVerify = hasContacts(task.contacts) || (task.source === 'WCA' && (ids.length || task.websites?.length));
+      if (evidence === 'contacts' && !canVerify) {
+        const fields = task.source === 'WCA' ? '邮箱、电话、会员号或官网' : '邮箱或电话';
+        review = true;
+        notes.push(`${label}：有候选，工作簿未读到可核对的${fields}`);
+        continue;
       }
       if(candidates.length===0){
         const ambiguous=hit.review||r.data.more||r.data.external||(byId&&r.data.result.length>0);
@@ -281,7 +286,7 @@ async function process(w){
       }
       if(verified.length===1&&(!evidence||contactHits===1))return {status:'found',profile:verified[0]};
       review=true;
-      notes.push(`${label}：${contactHits>1?(evidence==='contacts'?'多个详情有相同联系方式':'多个详情均匹配已有身份信息'):verified.length>1?'多个详情都符合条件':issues.slice(0,3).join('、')}`);
+      notes.push(`${label}：${contactHits>1?'多个详情均匹配已有身份信息':verified.length>1?'多个详情都符合条件':issues.slice(0,3).join('、')}`);
     }
     return {status:restricted?'restricted':review?'review':technical&&!responsive?'technical':technical?'review':'missing',note:`${task.source} ${notes.join('；')}`.slice(0,445)};
   }catch{return {status:'technical',note:`${task.source} 查询未完成，请重试或补录公司资料。`};}

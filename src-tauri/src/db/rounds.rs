@@ -92,7 +92,7 @@ pub(super) fn overview_in(c: &Connection, id: i64) -> Result<Overview> {
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .map_err(err)?;
-    let mut q=c.prepare("SELECT r.number,r.title,r.template_name,r.created,r.locked,COALESCE(sum(d.body<>'' AND d.subject<>''),0),COALESCE(sum(d.status='failed'),0),count(d.company) FROM draft_rounds r LEFT JOIN company_drafts d ON d.job=r.job AND d.round=r.number WHERE r.job=? GROUP BY r.number ORDER BY r.number DESC").map_err(err)?;
+    let mut q=c.prepare("SELECT r.number,r.title,r.template_name,r.created,r.locked,COALESCE(sum(NOT c.skipped AND d.body<>'' AND d.subject<>''),0),COALESCE(sum(NOT c.skipped AND d.status='failed'),0),count(CASE WHEN NOT c.skipped THEN d.company END) FROM draft_rounds r LEFT JOIN company_drafts d ON d.job=r.job AND d.round=r.number LEFT JOIN companies c ON c.id=d.company WHERE r.job=? GROUP BY r.number ORDER BY r.number DESC").map_err(err)?;
     let rounds = q
         .query_map([id], |r| {
             Ok(Round {
