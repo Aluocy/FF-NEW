@@ -20,15 +20,30 @@ CREATE INDEX IF NOT EXISTS company_drafts_history ON company_drafts(job,company,
       c.body,c.subject,c.note FROM companies c JOIN writing_settings w ON w.job=c.job WHERE w.current_round=1 AND ((c.body<>'' AND c.subject<>'') OR c.status IN ('missing','review')) ON CONFLICT DO NOTHING;").map_err(err)?;
     Ok(())
 }
-pub(super) fn insert_first(c: &Connection, id: i64, name: &str, template: &str) -> Result<()> {
+pub(super) fn insert_imported(
+    c: &Connection,
+    id: i64,
+    name: &str,
+    template: &str,
+    current: i64,
+    numbers: &std::collections::BTreeSet<i64>,
+) -> Result<()> {
     let rules = serde_json::to_string(&Rules::default()).map_err(err)?;
     c.execute(
-        "INSERT INTO writing_settings(job,template_name,template,rules) VALUES(?,?,?,?)",
-        params![id, name, template, rules],
-    )
-    .map_err(err)?;
-    c.execute("INSERT INTO draft_rounds(job,number,title,template_name,template,rules,locked) SELECT job,1,'初次开发',template_name,template,rules,EXISTS(SELECT 1 FROM companies c WHERE c.job=?1 AND c.body<>'' AND c.subject<>'') FROM writing_settings WHERE job=?1",[id]).map_err(err)?;
-    c.execute("INSERT INTO company_drafts(job,round,company,status,body,subject,note) SELECT job,1,id,CASE status WHEN 'review' THEN 'failed' ELSE 'done' END,body,subject,note FROM companies WHERE job=? AND status IN ('done','review')",[id]).map_err(err)?;
+        "INSERT INTO writing_settings(job,template_name,template,rules,current_round) VALUES(?,?,?,?,?)",
+        params![id, name, template, rules, current],
+    ).map_err(err)?;
+    for &number in numbers {
+        let title = if number == 1 {
+            "初次开发"
+        } else {
+            "导入轮次"
+        };
+        c.execute(
+            "INSERT INTO draft_rounds(job,number,title,template_name,template,rules,locked) VALUES(?,?,?,?,?,?,?)",
+            params![id, number, title, name, template, rules, number != current],
+        ).map_err(err)?;
+    }
     Ok(())
 }
 pub(super) fn record(c: &Connection, job: i64, company: i64, failure: bool) -> Result<()> {
@@ -215,6 +230,9 @@ pub struct Next {
 }
 pub(super) fn start_next(c: &Connection, id: i64, next: Next) -> Result<()> {
     let number = current(c, id)? + 1;
+    if number > workbook::MAX_DRAFT_ROUND {
+        return Err("已达到可用轮次上限。".into());
+    }
     let title = next.title.trim();
     let requirement = next.requirement.trim();
     if title.chars().count() > 60

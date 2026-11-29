@@ -151,6 +151,7 @@ async fn import_file(
     template: Option<String>,
     routes: Option<String>,
     mapping: workbook::Columns,
+    unversioned_round: Option<i64>,
 ) -> Result<i64> {
     tauri::async_runtime::spawn_blocking(move || {
         let t = writing::Template::read(template.as_deref().map(Path::new))?;
@@ -165,7 +166,15 @@ async fn import_file(
         if r.trim().is_empty() || r.chars().count() > 30000 {
             return Err("模板或航线文件为空，或超过参考资料长度限制".into());
         }
-        db::import_named(Path::new(&path), &sheet, &t.text, &t.name, &r, mapping)
+        db::import_named(
+            Path::new(&path),
+            &sheet,
+            &t.text,
+            &t.name,
+            &r,
+            mapping,
+            unversioned_round,
+        )
     })
     .await
     .map_err(err)?
@@ -216,10 +225,15 @@ async fn retry_review_and_continue(id: i64) -> Result<usize> {
     .await
 }
 #[tauri::command]
-async fn run_job(id: i64, limit: usize, start_row: Option<usize>) -> Result<()> {
+async fn run_job(
+    id: i64,
+    limit: usize,
+    start_row: Option<usize>,
+    regenerate_existing: Option<bool>,
+) -> Result<()> {
     blocking(move || {
         ensure_key()?;
-        db::run(id, limit, start_row)
+        db::run_scope(id, limit, start_row, regenerate_existing)
     })
     .await
 }

@@ -17,31 +17,57 @@ npm.cmd run dev:test
 
 生产数据在 `%LOCALAPPDATA%\ChimonOutreach`，测试数据在 `%LOCALAPPDATA%\ChimonOutreachTest`。两边各自保存导入的 Excel 底稿、任务、资料、正文、标题、历史轮次和续跑进度。测试版初始是空的。可以在两版分别导入同一个原始 Excel，导出时各自选输出文件。复测已有任务的升级时，用生产数据库的一致性备份和配套的 `workbooks` 副本。
 
-## 创建和推送分支
+## Git 入门
 
-在测试目录运行下面的命令，以 `codex/test` 为起点创建一个新功能分支，`codex/writing-filter` 是示例名。
+Git 管代码。`origin` 是 GitHub 仓库地址的简称。测试和生产的 Windows 数据目录各自保存 Excel、草稿和进度。Git 命令在相应的源码目录执行。
+
+| 命令 | 用途 |
+| --- | --- |
+| `git status --short --branch` | 显示所在分支和还没提交的文件。 |
+| `git switch codex/test` | 将当前目录切到本地已有的测试分支。`git switch -c 名称` 从当前位置创建并切到新分支。 |
+| `git diff` | 查看未暂存的改动。 |
+| `git add 路径` | 选定要放进下一次提交的文件。新文件也要选。 |
+| `git commit -m '说明'` | 把已选文件存成一条本地记录。`git log -1 --oneline` 查看最新记录的编号。 |
+| `git push` | 把本地提交发到 GitHub 已关联的分支。首次上传用 `git push -u origin 分支名`。 |
+| `git fetch origin` | 更新电脑上对 GitHub 分支的记录，可以查看对方更新了什么。 |
+
+## 更新测试版并上传
+
+1. 在 PowerShell 进入 `D:\FF\email-test` 并运行 `git switch codex/test`。如果 Git 提示切换会覆盖本地改动，先检查这些改动的归属。
+2. 修改代码，用 `npm.cmd run dev:test` 调试，或用 `npm.cmd run build:test` 构建可双击的测试程序。打开测试版验证。
+3. 用 `git status --short --branch` 和 `git diff` 检查改动。使用 `git add` 逐项选文件，运行 `git diff --cached` 核对将要提交的内容，然后用 `git commit -m '说明改动'` 保存。
+4. 第一次运行 `git push -u origin codex/test`。之后在同一分支运行 `git push` 即可。打开 GitHub 仓库页面，在左上角分支下拉框选 `codex/test`，进入提交记录就能看到它。
+
+要另开一条功能分支，先回到 `codex/test`，再运行 `git switch -c codex/feature-name`。首次上传的分支名也换成 `codex/feature-name`。
+
+## 验收后更新生产代码
+
+生产目录 `D:\FF\email` 当前有未提交文件。可以另用一个干净目录准备生产版本，让原目录继续用于当前工作。先把验收通过的测试提交传到 GitHub，然后在 PowerShell 运行以下命令。将 `abc1234` 换成你在测试版验证过的提交号。
 
 ```powershell
-Set-Location -LiteralPath 'D:\FF\email-test'
-git switch codex/test
-git switch -c codex/writing-filter
-git branch --show-current
-git remote -v
+git clone git@github.com:Aluocy/FF-NEW.git D:\FF\email-release-build
+Set-Location -LiteralPath 'D:\FF\email-release-build'
+git switch master
+git fetch origin
+git merge --ff-only abc1234
+npm.cmd ci
+npm.cmd run tauri -- build --bundles nsis
 ```
 
-修改完成后先用 `git status` 和 `git diff` 检查文件，用 `git add` 添加本次改动，再用 `git commit -m '描述改动'` 保存。需要把这条功能分支传到共享仓库时运行 `git push -u origin codex/writing-filter`。要在 GitHub 上备份已建好的测试分支，运行 `git push -u origin codex/test`。`-u` 会记住本地分支对应哪条远程分支。
+`--ff-only` 要求验收提交已经包含生产分支上的代码，发现两条分支各自有新提交时会停住。遇到这种情况，先把生产分支的新变更合入测试、复测，再选定生产提交。正式包验证后运行 `git push origin master`，GitHub 的生产分支就会更新。电脑正在使用的程序仍需按下面的步骤切换。
 
-## 给验收版本加标签
+## 版本标签可选
 
-在你刚验收通过的代码所在目录，运行 `git log -1 --oneline` 查看提交号。把下面的 `abcdef1` 换成实际验收的提交号，把 `v0.1.14` 换成这次正式发布的版本号。
+测试进度、普通修复和未发布的代码都可以提交和推送。正式版想留一个好记的名字时，才给验收提交加标签。下面以 `v0.1.15` 为例。
 
 ```powershell
-git tag -a v0.1.14 abcdef1 -m 'Chimon Outreach v0.1.14'
-git show --no-patch v0.1.14
-# 需要把这个标签同步到 GitHub 时运行
-git push origin v0.1.14
+git tag -a v0.1.15 abc1234 -m 'Chimon Outreach v0.1.15'
+git show --no-patch v0.1.15
+git push origin v0.1.15
 ```
 
-如果验收提交还只在本地，可以先推送包含它的分支。正式版从标签指向的确切提交构建，使用标准生产配置的 `npm.cmd run tauri -- build --bundles nsis`。先跟用户确认本次要发布的提交。测试分支已有更新时，仍可检出标签对应的提交来构建。
+`git show --no-patch` 显示标签所指向的提交号和提交说明，方便在发布前与验收记录核对。标签单独上传。以后可以按这个标签查到尤其需要复现的正式代码。
 
-正式切换前让生产继续跑，提前准备新正式包和实际在用的旧版本。切换时，在旧版暂停并等搜索和生成收尾，断开生产 Chrome 扩展并退出旧版，再备份生产数据目录里的 `jobs.sqlite3`、存在的 `jobs.sqlite3-wal` 和 `workbooks`。启动新正式版，核对原任务、历史稿和 Excel 导出，准备并重新加载生产扩展，然后继续原队列。新版涉及数据库迁移时，在测试数据副本上先演练升级和恢复。
+## 在本机切换生产版本
+
+生产照常处理时提前构建正式包。切换时，在旧版暂停并等搜索和生成收尾，断开生产 Chrome 扩展并退出旧版，再备份生产目录里的 `jobs.sqlite3`、存在的 `jobs.sqlite3-wal` 和 `workbooks`。启动新正式版，核对原任务、历史稿和 Excel 导出，准备并重新加载生产扩展，然后继续原队列。新版涉及数据库迁移时，在测试数据副本上先演练升级和恢复。

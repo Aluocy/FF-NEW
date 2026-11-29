@@ -17,3 +17,5 @@
 .table-scroll .located-row .company-name{color:#ffc4e1}
 
 .pill.skipped{color:#ded2df;background:#302c35;border-color:#524958}
+
+.existing-drafts-field select{max-width:none}

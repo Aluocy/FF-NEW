@@ -538,7 +538,7 @@ dependencies = [
 
 [[package]]
 name = "chimon-outreach"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "calamine",
  "dirs 6.0.0",

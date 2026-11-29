@@ -26,12 +26,14 @@ pub struct Row {
     pub website: String,
     pub body: String,
     pub subject: String,
+    pub draft_round: Option<i64>,
 }
 pub struct Book {
     pub rows: Vec<Row>,
     pub header: usize,
     pub body_col: usize,
     pub subject_col: usize,
+    pub round_col: usize,
 }
 pub fn normalize(s: &str) -> String {
     s.nfkc()
@@ -231,6 +233,10 @@ pub struct SheetPreview {
     header_row: usize,
     rows: Vec<RowPreview>,
     warning: String,
+    draft_rows: usize,
+    unversioned_draft_rows: usize,
+    draft_rounds: Vec<i64>,
+    filename_round: Option<i64>,
 }
 #[derive(Serialize)]
 struct ColumnPreview {
@@ -253,6 +259,52 @@ pub fn check_size(path: &Path) -> Result<()> {
     }
     Ok(())
 }
+const DRAFT_HEADERS: [&str; 3] = ["开发信内容", "开发信标题", "开发信版本"];
+pub const MAX_DRAFT_ROUND: i64 = 999_999;
+
+fn round_number(value: &str) -> Option<i64> {
+    let value = value.trim();
+    let digits = value.strip_prefix(['V', 'v']).unwrap_or(value);
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits
+        .parse()
+        .ok()
+        .filter(|n| (1..=MAX_DRAFT_ROUND).contains(n))
+}
+
+pub fn filename_round(path: &Path) -> Option<i64> {
+    let (_, suffix) = path.file_stem()?.to_str()?.rsplit_once("-开发信-")?;
+    let label = suffix.split('-').next()?;
+    label
+        .starts_with(['V', 'v'])
+        .then(|| round_number(label))
+        .flatten()
+}
+
+fn draft_columns(
+    range: &calamine::Range<Data>,
+    header: usize,
+    last_column: usize,
+    mapping: Columns,
+) -> Result<[Option<usize>; 3]> {
+    let mut columns = [None; 3];
+    for column in 0..=last_column {
+        let title = at(range, header, column);
+        let Some(index) = DRAFT_HEADERS.iter().position(|&label| label == title) else {
+            continue;
+        };
+        if columns[index].replace(column).is_some() {
+            return Err("开发信表头重复".into());
+        }
+        if mapping.number_list().contains(&Some(column + 1)) {
+            return Err("开发信列不能用作查询来源或公司资料。".into());
+        }
+    }
+    Ok(columns)
+}
+
 pub fn preview(path: &Path, sheet: &str, mapping: Columns) -> Result<SheetPreview> {
     check_size(path)?;
     let range = range(path, sheet)?;
@@ -302,7 +354,45 @@ pub fn preview(path: &Path, sheet: &str, mapping: Columns) -> Result<SheetPrevie
     if rows.is_empty() && warning.is_empty() {
         warning = "表头之后没有可处理的公司。".into();
     }
+    let mut draft_rows = 0;
+    let mut unversioned_draft_rows = 0;
+    let mut draft_rounds = std::collections::BTreeSet::new();
+    if warning.is_empty() {
+        match draft_columns(&range, h, last_col as usize, mapping) {
+            Ok([Some(body), Some(subject), version]) => {
+                for row in h + 1..=last_row as usize {
+                    if at(&range, row, mapping.company - 1).is_empty()
+                        || at(&range, row, body).is_empty()
+                        || at(&range, row, subject).is_empty()
+                    {
+                        continue;
+                    }
+                    draft_rows += 1;
+                    let raw = version
+                        .map(|column| at(&range, row, column))
+                        .unwrap_or_default();
+                    if let Some(number) = round_number(&raw) {
+                        draft_rounds.insert(number);
+                    } else if raw.is_empty() {
+                        unversioned_draft_rows += 1;
+                    } else {
+                        warning = format!(
+                            "Excel 第 {} 行的开发信版本无效，请填写 V1、V2 等轮次。",
+                            row + 1
+                        );
+                        break;
+                    }
+                }
+            }
+            Ok(_) => {}
+            Err(error) => warning = error,
+        }
+    }
     Ok(SheetPreview {
+        draft_rows,
+        unversioned_draft_rows,
+        draft_rounds: draft_rounds.into_iter().collect(),
+        filename_round: filename_round(path),
         columns,
         header_row: h + 1,
         rows,
@@ -314,49 +404,44 @@ pub fn read(path: &Path, sheet: &str, mapping: Columns) -> Result<Book> {
     let end = range.end().ok_or("工作表为空")?;
     let hdr = header(&range, mapping)?;
     let get = |r: usize, c: usize| at(&range, r, c);
-    let mut columns = [None, None];
-    for c in 0..=end.1 as usize {
-        let index = match get(hdr, c).as_str() {
-            "开发信内容" => 0,
-            "开发信标题" => 1,
-            _ => continue,
-        };
-        if columns[index].replace(c).is_some() {
-            return Err("开发信表头重复".into());
-        }
-        if mapping.number_list().contains(&Some(c + 1)) {
-            return Err("开发信列不能用作查询来源或公司资料。".into());
-        }
-    }
-    let [existing_body, existing_subject] = columns;
-    let next = end.1 as usize + 1;
-    let body_col = existing_body.unwrap_or(next);
-    let subject_col = existing_subject.unwrap_or(if existing_body.is_some() {
-        next
-    } else {
-        next + 1
-    });
-    if body_col >= 16384 || subject_col >= 16384 {
-        return Err("工作表没有足够的可用列".into());
-    }
-    let rows = (hdr + 1..=end.0 as usize)
-        .filter_map(|r| {
-            let name = get(r, mapping.company - 1);
-            if name.is_empty() {
-                return None;
-            }
-            let n = get(r, mapping.source - 1).to_uppercase();
-            Some(Row {
-                num: r + 1,
-                name,
-                flags: u8::from(n.contains("JC")) + 2 * u8::from(n.contains("WCA")),
-                member: mapping.member.map(|c| get(r, c - 1)).unwrap_or_default(),
-                website: mapping.website.map(|c| get(r, c - 1)).unwrap_or_default(),
-                body: existing_body.map(|c| get(r, c)).unwrap_or_default(),
-                subject: existing_subject.map(|c| get(r, c)).unwrap_or_default(),
-            })
+    let [existing_body, existing_subject, existing_round] =
+        draft_columns(&range, hdr, end.1 as usize, mapping)?;
+    let mut next = end.1 as usize + 1;
+    let mut output_column = |existing: Option<usize>| -> usize {
+        existing.unwrap_or_else(|| {
+            let column = next;
+            next += 1;
+            column
         })
-        .collect::<Vec<_>>();
+    };
+    let body_col = output_column(existing_body);
+    let subject_col = output_column(existing_subject);
+    let round_col = output_column(existing_round);
+    let mut rows = Vec::new();
+    for r in hdr + 1..=end.0 as usize {
+        let name = get(r, mapping.company - 1);
+        if name.is_empty() {
+            continue;
+        }
+        let n = get(r, mapping.source - 1).to_uppercase();
+        let body = existing_body.map(|c| get(r, c)).unwrap_or_default();
+        let subject = existing_subject.map(|c| get(r, c)).unwrap_or_default();
+        let raw = existing_round.map(|c| get(r, c)).unwrap_or_default();
+        let draft_round = round_number(&raw);
+        if !body.is_empty() && !subject.is_empty() && !raw.is_empty() && draft_round.is_none() {
+            return Err(format!("Excel 第 {} 行的开发信版本无效。", r + 1));
+        }
+        rows.push(Row {
+            num: r + 1,
+            name,
+            flags: u8::from(n.contains("JC")) + 2 * u8::from(n.contains("WCA")),
+            member: mapping.member.map(|c| get(r, c - 1)).unwrap_or_default(),
+            website: mapping.website.map(|c| get(r, c - 1)).unwrap_or_default(),
+            body,
+            subject,
+            draft_round,
+        });
+    }
     if rows.is_empty() {
         return Err("没有可处理的公司".into());
     }
@@ -365,6 +450,7 @@ pub fn read(path: &Path, sheet: &str, mapping: Columns) -> Result<Book> {
         header: hdr + 1,
         body_col,
         subject_col,
+        round_col,
     })
 }
 
@@ -511,7 +597,7 @@ pub fn export(
     target: &Path,
     sheet: &str,
     book: &Book,
-    letters: &BTreeMap<usize, (String, String)>,
+    letters: &BTreeMap<usize, (String, String, Option<i64>)>,
 ) -> Result<()> {
     let mut z = ZipArchive::new(File::open(source).map_err(err)?).map_err(err)?;
     let wx = entry(&mut z, "xl/workbook.xml")?;
@@ -531,23 +617,28 @@ pub fn export(
         .ok_or("工作表路径不存在")?;
     let raw = entry(&mut z, &sheet_path)?;
     let d = Document::parse(&raw).map_err(err)?;
-    let last = book.body_col.max(book.subject_col);
+    let columns = [book.body_col, book.subject_col, book.round_col];
+    let last = *columns.iter().max().unwrap();
+    if last >= 16384 {
+        return Err("工作表没有足够的列写入开发信和版本。".into());
+    }
     let mut edits = vec![];
     let mut written = 0;
     for row in d.descendants().filter(|n| n.has_tag_name("row")) {
         let Some(r) = row.attribute("r").and_then(|x| x.parse::<usize>().ok()) else {
             continue;
         };
-        let pair = if r == book.header {
-            Some(("开发信内容", "开发信标题"))
+        let version;
+        let values = if r == book.header {
+            DRAFT_HEADERS
+        } else if let Some((body, subject, round)) = letters.get(&r) {
+            version = round.map(|n| format!("V{n}")).unwrap_or_default();
+            [body.as_str(), subject.as_str(), version.as_str()]
         } else {
-            letters.get(&r).map(|(b, s)| (b.as_str(), s.as_str()))
-        };
-        let Some((b, s)) = pair else {
             continue;
         };
         written += 1;
-        let mut vals = [(book.body_col, b), (book.subject_col, s)];
+        let mut vals = columns.into_iter().zip(values).collect::<Vec<_>>();
         vals.sort_by_key(|v| v.0);
         let children = row
             .children()
@@ -609,10 +700,7 @@ pub fn export(
             if start_row != book.header || col_index(start) > 1 || right < 13 || last <= right {
                 continue;
             }
-            if [book.body_col, book.subject_col]
-                .iter()
-                .any(|&c| c > right + 2)
-            {
+            if columns.iter().any(|&c| c > right + columns.len()) {
                 continue;
             }
             let tc = root
@@ -633,13 +721,11 @@ pub fn export(
             let mut tail = String::new();
             for c in right + 1..=last {
                 id += 1;
-                let name = if c == book.body_col {
-                    "开发信内容"
-                } else if c == book.subject_col {
-                    "开发信标题"
-                } else {
-                    return Err("原有表格与开发信列之间存在未命名列".into());
-                };
+                let index = columns
+                    .iter()
+                    .position(|&column| column == c)
+                    .ok_or("原有表格与开发信列之间存在未命名列")?;
+                let name = DRAFT_HEADERS[index];
                 tail.push_str(&format!("<{tag} id=\"{id}\" name=\"{name}\"/>"));
             }
             let at = closing(&t, tc)?;

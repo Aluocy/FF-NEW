@@ -190,7 +190,7 @@ struct Group {
     members: BTreeSet<String>,
     websites: BTreeSet<String>,
     rows: Vec<usize>,
-    drafts: BTreeSet<(String, String)>,
+    drafts: BTreeMap<i64, BTreeSet<(String, String)>>,
 }
 fn compact(a: BTreeSet<String>) -> String {
     serde_json::to_string(&a).unwrap_or_else(|_| "[]".into())
@@ -203,7 +203,7 @@ pub fn import(
     routes: &str,
     mapping: workbook::Columns,
 ) -> Result<i64> {
-    import_named(path, sheet, template, "示例模板", routes, mapping)
+    import_named(path, sheet, template, "示例模板", routes, mapping, None)
 }
 pub fn import_named(
     path: &Path,
@@ -212,7 +212,11 @@ pub fn import_named(
     template_name: &str,
     routes: &str,
     mapping: workbook::Columns,
+    unversioned_round: Option<i64>,
 ) -> Result<i64> {
+    if unversioned_round.is_some_and(|n| !(1..=workbook::MAX_DRAFT_ROUND).contains(&n)) {
+        return Err("请选择有效的稿件轮次。".into());
+    }
     workbook::check_size(path)?;
     let column_map = serde_json::to_string(&mapping).map_err(err)?;
     let bytes = std::fs::read(path).map_err(err)?;
@@ -226,7 +230,6 @@ pub fn import_named(
     if mapping != workbook::Columns::default() {
         hash.update(column_map.as_bytes());
     }
-    let fingerprint = format!("{:x}", hash.finalize());
     let snapshots = home()?.join("workbooks");
     std::fs::create_dir_all(&snapshots).map_err(err)?;
     let snapshot_name = format!("{file_id}.xlsx");
@@ -243,6 +246,10 @@ pub fn import_named(
     }
     let book = workbook::read(&snapshot, sheet, mapping)?;
     let first_data_row = book.header + 1;
+    let filename_round = workbook::filename_round(path);
+    let fallback_round = unversioned_round.or(filename_round).unwrap_or(1);
+    let mut imported_rounds = BTreeSet::new();
+    let mut used_fallback = false;
     let mut groups = HashMap::<String, Group>::new();
     for row in book.rows {
         let g = groups.entry(workbook::normalize(&row.name)).or_default();
@@ -258,9 +265,28 @@ pub fn import_named(
             g.websites.insert(row.website);
         }
         if !row.body.is_empty() && !row.subject.is_empty() {
-            g.drafts.insert((row.body, row.subject));
+            used_fallback |= row.draft_round.is_none();
+            let round = row.draft_round.unwrap_or(fallback_round);
+            imported_rounds.insert(round);
+            g.drafts
+                .entry(round)
+                .or_default()
+                .insert((row.body, row.subject));
         }
     }
+    let current_round = imported_rounds
+        .last()
+        .copied()
+        .or(filename_round)
+        .unwrap_or(1);
+    if used_fallback && fallback_round != 1 {
+        hash.update(b"import-round");
+        hash.update(fallback_round.to_le_bytes());
+    } else if imported_rounds.is_empty() && current_round != 1 {
+        hash.update(b"empty-export-round");
+        hash.update(current_round.to_le_bytes());
+    }
+    let fingerprint = format!("{:x}", hash.finalize());
     let mut c = open()?;
     let tx = c
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -279,34 +305,56 @@ pub fn import_named(
     let name = path.file_name().ok_or("文件名无效")?.to_string_lossy();
     tx.execute("INSERT INTO jobs(name,sheet,fingerprint,snapshot,original,template,routes,column_map,first_data_row) VALUES(?,?,?,?,?,?,?,?,?)",params![name,sheet,fingerprint,snapshot_name,db_path(path),template,routes,column_map,first_data_row]).map_err(err)?;
     let id = tx.last_insert_rowid();
+    imported_rounds.insert(current_round);
+    rounds::insert_imported(
+        &tx,
+        id,
+        template_name,
+        template,
+        current_round,
+        &imported_rounds,
+    )?;
     let mut groups = groups.into_iter().collect::<Vec<_>>();
     groups.sort_by_key(|(_, g)| g.rows[0]);
     for (key, g) in groups {
-        let (status, note, body, subject) = if g.drafts.len() == 1 {
-            let (b, s) = g.drafts.into_iter().next().unwrap();
-            ("done", "沿用导入表的完整开发信", b, s)
-        } else if g.drafts.len() > 1 {
-            (
-                "review",
-                "同公司已有多组不同的开发信，请复核后重新生成",
-                String::new(),
-                String::new(),
-            )
-        } else {
-            ("pending", "", String::new(), String::new())
-        };
+        let (status, note, body, subject) = g
+            .drafts
+            .get(&current_round)
+            .map(imported_draft)
+            .unwrap_or(("pending", "", "", ""));
         tx.execute("INSERT INTO companies(job,company_key,name,first_row,row_count,sources,member_ids,websites,status,body,subject,note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",params![id,key,g.name,g.rows[0],g.rows.len(),workbook::sources(g.flags),compact(g.members),compact(g.websites),status,body,subject,note]).map_err(err)?;
         let company = tx.last_insert_rowid();
+        for (round, drafts) in &g.drafts {
+            let (status, note, body, subject) = imported_draft(drafts);
+            let status = if status == "done" { "done" } else { "failed" };
+            tx.execute(
+                "INSERT INTO company_drafts(job,round,company,status,body,subject,note) VALUES(?,?,?,?,?,?,?)",
+                params![id, round, company, status, body, subject, note],
+            ).map_err(err)?;
+        }
         for row in g.rows {
             tx.execute("INSERT INTO rows VALUES(?,?,?)", params![id, row, company])
                 .map_err(err)?;
         }
     }
-    rounds::insert_first(&tx, id, template_name, template)?;
     refresh(&tx, id)?;
     tx.commit().map_err(err)?;
     Ok(id)
 }
+fn imported_draft(drafts: &BTreeSet<(String, String)>) -> (&'static str, &'static str, &str, &str) {
+    if drafts.len() == 1 {
+        let (body, subject) = drafts.first().unwrap();
+        ("done", "沿用导入表的完整开发信", body, subject)
+    } else {
+        (
+            "review",
+            "同公司已有多组不同的开发信，请复核后重新生成",
+            "",
+            "",
+        )
+    }
+}
+
 const JOBS: &str = "SELECT j.id,j.name,j.sheet,CASE j.status WHEN 'rounds_running' THEN 'running' ELSE j.status END,COUNT(c.id),COALESCE(SUM(c.row_count),0),
     SUM(NOT c.skipped AND c.body<>'' AND c.subject<>''),SUM(NOT c.skipped AND c.status='missing'),SUM(NOT c.skipped AND c.status='review'),SUM(c.status IN ('searching','generating') AND c.lease>unixepoch()),
     j.created,CASE WHEN j.remaining>0 AND j.run_mode<>'' THEN COALESCE((SELECT i.position FROM run_items i WHERE i.job=j.id AND NOT i.finished ORDER BY CASE WHEN i.queue_order>0 THEN i.queue_order ELSE i.position END LIMIT 1),0)
@@ -625,6 +673,7 @@ fn refresh(c: &Connection, id: i64) -> Result<()> {
     c.execute("UPDATE jobs SET status=CASE WHEN status='rounds_running' THEN 'paused' ELSE status END, run_note=CASE run_mode
        WHEN 'trial' THEN CASE WHEN status='rounds_running' THEN '本轮试跑已完成；点击继续处理可处理剩余公司。' ELSE '本轮试跑已完成。' END
        WHEN 'all' THEN '整表重新生成已完成。'
+       WHEN 'scoped_regen' THEN '指定范围内的重新生成已完成。'
        WHEN 'failed' THEN '本轮失败项已重跑。'
        WHEN 'single' THEN '单家公司重新生成已完成。'
        WHEN 'selected' THEN '选中公司的重新生成已完成。'
@@ -727,7 +776,17 @@ fn can_replace(c: &Connection, id: i64) -> Result<()> {
     c.execute("UPDATE companies SET status=CASE WHEN profile IS NULL THEN 'pending' ELSE 'ready' END,lease=0,revision=revision+1 WHERE job=? AND status IN ('searching','generating')",[id]).map_err(err)?;
     Ok(())
 }
+#[cfg(test)]
 pub fn run(id: i64, limit: usize, start_row: Option<usize>) -> Result<()> {
+    run_scope(id, limit, start_row, None)
+}
+
+pub fn run_scope(
+    id: i64,
+    limit: usize,
+    start_row: Option<usize>,
+    regenerate_existing: Option<bool>,
+) -> Result<()> {
     let mut c = open()?;
     let tx = c
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -740,9 +799,15 @@ pub fn run(id: i64, limit: usize, start_row: Option<usize>) -> Result<()> {
     ) {
         return Err("任务正在运行，无需重复点击。".into());
     }
-    if !mode.is_empty() && remaining > 0 && start_row.is_none() && limit == 0 {
+    let was_regenerating = mode == "scoped_regen";
+    let resume = regenerate_existing.is_none_or(|enabled| enabled == was_regenerating);
+    if !mode.is_empty() && remaining > 0 && start_row.is_none() && limit == 0 && resume {
         activate(&tx, id)?;
         return tx.commit().map_err(err);
+    }
+    let regenerate = regenerate_existing.unwrap_or(false);
+    if regenerate && limit != 0 {
+        return Err("要重新生成已有稿件，请选择完整处理范围。".into());
     }
     let scope = start_row.unwrap_or(saved);
     if scope != 0 && !(first..=last).contains(&scope) {
@@ -755,10 +820,11 @@ pub fn run(id: i64, limit: usize, start_row: Option<usize>) -> Result<()> {
     let total = tx
         .execute(
             "INSERT INTO run_items(job,company,position,prepared)
-      SELECT c.job,c.id,min(r.row_no),CASE WHEN c.status='review' THEN 0 ELSE 1 END
+      SELECT c.job,c.id,min(r.row_no),NOT (?4 OR c.status='review')
       FROM rows r JOIN companies c ON c.id=r.company
-      WHERE r.job=?1 AND r.row_no>=?2 AND NOT c.skipped AND (c.body='' OR c.subject='')
-      AND (c.status IN ('pending','ready') OR (c.status='review' AND c.profile IS NOT NULL))
+      WHERE r.job=?1 AND r.row_no>=?2 AND NOT c.skipped
+      AND (?4 OR ((c.body='' OR c.subject='') AND
+          (c.status IN ('pending','ready') OR (c.status='review' AND c.profile IS NOT NULL))))
       GROUP BY c.id ORDER BY min(r.row_no) LIMIT ?3",
             params![
                 id,
@@ -767,11 +833,18 @@ pub fn run(id: i64, limit: usize, start_row: Option<usize>) -> Result<()> {
                     -1_i64
                 } else {
                     limit.min(100_000) as i64
-                }
+                },
+                regenerate
             ],
         )
         .map_err(err)?;
-    let mode = if limit > 0 { "trial" } else { "normal" };
+    let mode = if regenerate {
+        "scoped_regen"
+    } else if limit > 0 {
+        "trial"
+    } else {
+        "normal"
+    };
     tx.execute(
         "UPDATE jobs SET start_row=?,run_mode=?,remaining=?,run_total=?,trial_total=? WHERE id=?",
         params![
@@ -939,7 +1012,7 @@ pub fn enqueue_regeneration(id: i64, companies: &[i64]) -> Result<Enqueued> {
     }
     let added=tx.execute("INSERT OR IGNORE INTO regeneration_queue(job,company)
       SELECT ?1,c.id FROM companies c JOIN (SELECT DISTINCT value FROM json_each(?2)) x ON x.value=c.id
-      WHERE c.job=?1 AND NOT c.skipped AND NOT EXISTS(SELECT 1 FROM run_items i JOIN jobs j ON j.id=i.job WHERE i.job=?1 AND i.company=c.id AND NOT i.finished AND j.run_mode IN ('all','single','selected'))
+      WHERE c.job=?1 AND NOT c.skipped AND NOT EXISTS(SELECT 1 FROM run_items i JOIN jobs j ON j.id=i.job WHERE i.job=?1 AND i.company=c.id AND NOT i.finished AND j.run_mode IN ('all','single','selected','scoped_regen'))
       ORDER BY c.first_row",params![id,selection]).map_err(err)?;
     let active = matches!(
         status.as_str(),
@@ -1510,13 +1583,13 @@ pub fn export_round(id: i64, path: &Path, round: Option<i64>) -> Result<()> {
         serde_json::from_str(&mapping).map_err(err)?
     };
     let b = workbook::read(&src, &sheet, mapping)?;
-    let mut q=c.prepare("SELECT r.row_no,COALESCE(d.body,''),COALESCE(d.subject,'') FROM rows r JOIN companies c ON c.id=r.company LEFT JOIN company_drafts d ON NOT c.skipped AND d.job=r.job AND d.company=r.company AND d.round=COALESCE(?2,(SELECT max(h.round) FROM company_drafts h WHERE h.job=r.job AND h.company=r.company AND h.body<>'' AND h.subject<>'')) AND d.body<>'' AND d.subject<>'' WHERE r.job=?1").map_err(err)?;
+    let mut q=c.prepare("SELECT r.row_no,COALESCE(d.body,''),COALESCE(d.subject,''),d.round FROM rows r JOIN companies c ON c.id=r.company LEFT JOIN company_drafts d ON NOT c.skipped AND d.job=r.job AND d.company=r.company AND d.round=COALESCE(?2,(SELECT max(h.round) FROM company_drafts h WHERE h.job=r.job AND h.company=r.company AND h.body<>'' AND h.subject<>'')) AND d.body<>'' AND d.subject<>'' WHERE r.job=?1").map_err(err)?;
     let values = q
         .query_map(params![id, round], |r| {
-            Ok((r.get(0)?, (r.get(1)?, r.get(2)?)))
+            Ok((r.get(0)?, (r.get(1)?, r.get(2)?, r.get(3)?)))
         })
         .map_err(err)?
-        .collect::<rusqlite::Result<BTreeMap<usize, (String, String)>>>()
+        .collect::<rusqlite::Result<BTreeMap<_, _>>>()
         .map_err(err)?;
     workbook::export(&src, path, &sheet, &b, &values)
 }
@@ -1679,7 +1752,12 @@ mod tests {
             .unwrap()
             .read_to_string(&mut t)
             .unwrap();
-        assert!(t.contains("A1:P1553") && t.contains("开发信内容") && t.contains("count=\"16\""));
+        assert!(
+            t.contains("A1:Q1553")
+                && t.contains("开发信内容")
+                && t.contains("开发信版本")
+                && t.contains("count=\"17\"")
+        );
         assert_eq!(original, std::fs::read(source).unwrap());
         let imported = import(
             &target,
@@ -1884,6 +1962,157 @@ mod tests {
             z.write_all(contents.as_bytes()).unwrap();
         }
         z.finish().unwrap();
+    }
+
+    #[test]
+    fn imported_rounds_resume_from_excel_row_and_can_explicitly_replace_drafts() {
+        let dir = tempfile::tempdir().unwrap();
+        crate::TEST_HOME.with(|h| h.replace(Some(dir.path().into())));
+        initialize().unwrap();
+        let source = dir.path().join("source.xlsx");
+        example(&source);
+        let mapping = workbook::Columns {
+            company: 4,
+            source: 1,
+            member: None,
+            website: None,
+            header_row: Some(3),
+        };
+        let book = workbook::read(&source, "Clients", mapping).unwrap();
+        let legacy = dir.path().join("source-开发信-V3-跟进.xlsx");
+        workbook::export(
+            &source,
+            &legacy,
+            "Clients",
+            &book,
+            &BTreeMap::from([
+                (4, ("Existing first".into(), "First subject".into(), None)),
+                (12, ("Existing later".into(), "Later subject".into(), None)),
+            ]),
+        )
+        .unwrap();
+        let id = import(&legacy, "Clients", "template", "routes", mapping).unwrap();
+        let detail_before_run = detail(id, 0, "", "", 10).unwrap();
+        assert_eq!(
+            (
+                detail_before_run.round_overview.current_round,
+                detail_before_run.job.done
+            ),
+            (3, 2)
+        );
+        let first = detail_before_run.companies[0].id;
+        let later = detail_before_run.companies[3].id;
+        assert_eq!(rounds::history(id, later).unwrap()[0].number, 3);
+        run_scope(id, 0, Some(7), Some(false)).unwrap();
+        let conn = open().unwrap();
+        let positions = || {
+            conn.prepare("SELECT position FROM run_items WHERE job=? ORDER BY position")
+                .unwrap()
+                .query_map([id], |row| row.get::<_, i64>(0))
+                .unwrap()
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .unwrap()
+        };
+        assert_eq!(positions(), [7, 11]);
+        let next = search().unwrap().unwrap();
+        assert_eq!(next.name, "Lower Forwarding");
+        found(SearchResult {
+            id: next.id,
+            revision: next.revision,
+            status: "found".into(),
+            note: String::new(),
+            profile: Some(Profile {
+                source: "WCA".into(),
+                url: "https://www.wcaworld.com/directory/members/12345/".into(),
+                name: next.name,
+                country: String::new(),
+                description: "Air freight".into(),
+                services: String::new(),
+                notice: String::new(),
+            }),
+        })
+        .unwrap();
+        let item = take_generation().unwrap().unwrap();
+        finish_generation(
+            &item,
+            Ok(crate::model::Draft {
+                body: "Filled gap".into(),
+                subject: "New subject".into(),
+            }),
+        )
+        .unwrap();
+        assert_eq!(rounds::history(id, next.id).unwrap()[0].number, 3);
+        stop(id).unwrap();
+
+        // The repeat company appears before and after row 7. Regeneration includes it once.
+        run_scope(id, 0, None, Some(true)).unwrap();
+        assert_eq!(positions(), [7, 9, 11, 12]);
+        pause(id).unwrap();
+        run_scope(id, 0, None, Some(true)).unwrap();
+        assert_eq!(positions(), [7, 9, 11, 12]);
+        assert_eq!(company_detail(id, first).unwrap().body, "Existing first");
+        assert_eq!(company_detail(id, later).unwrap().body, "Existing later");
+        stop(id).unwrap();
+
+        let mixed = dir.path().join("renamed.xlsx");
+        workbook::export(
+            &source,
+            &mixed,
+            "Clients",
+            &book,
+            &BTreeMap::from([
+                (4, ("Older draft".into(), "Older subject".into(), Some(2))),
+                (
+                    9,
+                    ("Current draft".into(), "Current subject".into(), Some(3)),
+                ),
+                (
+                    12,
+                    (
+                        "Other older draft".into(),
+                        "Other older subject".into(),
+                        Some(2),
+                    ),
+                ),
+            ]),
+        )
+        .unwrap();
+        let copy = import(&mixed, "Clients", "template", "routes", mapping).unwrap();
+        let imported = detail(copy, 0, "", "", 10).unwrap();
+        assert_eq!(
+            (imported.round_overview.current_round, imported.job.done),
+            (3, 1)
+        );
+        let repeated = imported.companies[0].id;
+        let history = rounds::history(copy, repeated).unwrap();
+        assert_eq!(
+            (history[0].number, history[0].body.as_str()),
+            (3, "Current draft")
+        );
+        assert_eq!(
+            (history[1].number, history[1].body.as_str()),
+            (2, "Older draft")
+        );
+        let output = dir.path().join("round-tripped.xlsx");
+        export(copy, &output).unwrap();
+        let output = workbook::read(&output, "Clients", mapping).unwrap();
+        assert_eq!(
+            output.rows.iter().find(|r| r.num == 4).unwrap().draft_round,
+            Some(3)
+        );
+        assert_eq!(
+            output
+                .rows
+                .iter()
+                .find(|r| r.num == 12)
+                .unwrap()
+                .draft_round,
+            Some(2)
+        );
+        assert_eq!(
+            output.rows.iter().find(|r| r.num == 7).unwrap().draft_round,
+            None
+        );
     }
 
     #[test]
