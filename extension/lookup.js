@@ -7,12 +7,15 @@ function withoutSuffix(name) {
   return current;
 }
 const host = v => { try { return new URL(/^[a-z]+:\/\//i.test(v) ? v : `https://${v}`).hostname.replace(/^www\./,'').toLowerCase(); } catch { return ''; } };
+const nameVariants=v=>[...new Set(String(v||'').split(/[|｜]/).map(s=>s.trim()).filter(Boolean))].slice(0,3);
 const exactName=(name,label)=>{
+  if(/[|｜]/.test(name))return nameVariants(name).some(v=>exactName(v,label));
   const key=simple(name), base=simple(withoutSuffix(name));
   return !!key&&(simple(label)===key || (base.length>=6&&simple(withoutSuffix(label))===base));
 };
 const nameWords=v=>normalize(v).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 function relatedName(name,label){
+  if(/[|｜]/.test(name))return nameVariants(name).some(v=>relatedName(v,label));
   if(exactName(name,label))return true;
   const a=nameWords(withoutSuffix(name)),b=nameWords(withoutSuffix(label));
   return a.length>=6&&b.length>=6&&(a.startsWith(b+' ')||b.startsWith(a+' '));
@@ -34,6 +37,7 @@ function closeWord(a,b){
   return diff+b.length-j<=1;
 }
 export function fuzzyName(name,label){
+  if(/[|｜]/.test(name))return nameVariants(name).some(v=>fuzzyName(v,label));
   if(relatedName(name,label))return true;
   const a=tokens(name), b=tokens(label), main=distinctive(name), other=distinctive(label);
   if(!main.length||!other.length)return false;
@@ -41,7 +45,7 @@ export function fuzzyName(name,label){
     &&a.filter(x=>b.some(y=>closeWord(x,y))).length>=Math.min(a.length,2);
 }
 export function fuzzyTerms(name,already=[]){
-  const words=String(name||'').replace(/\([^)]*\)/g,' ').replace(legalSuffix,'').match(/[\p{L}\p{N}]+/gu)||[];
+  const words=(nameVariants(name)[0]||'').replace(/\([^)]*\)/g,' ').replace(legalSuffix,'').match(/[\p{L}\p{N}]+/gu)||[];
   const unique=words.filter(w=>w.length>=3&&!generic.has(normalize(w)));
   const base=words.join(' '), key=unique[0];
   return [...new Set([base,words.length>=3?words.slice(0,2).join(' '):'',unique.length>=2?unique.slice(0,2).join(' '):'',key?.length>=4?key:''])]
@@ -115,35 +119,32 @@ export function verifyProfile(task,candidate,page,expectedId=''){
 }
 export function choose(task, candidates) {
   const values = [...new Map(candidates.map(x=>[x.url,x])).values()];
-  const ids = new Set((task.memberIds||[]).map(normalize).filter(Boolean));
+  const ids = new Set((task.memberIds||[]).map(numericId).filter(Boolean));
   const sites = new Set((task.websites||[]).map(host).filter(Boolean));
   const named=values.filter(x=>labels(x).some(label=>exactName(task.name,label)));
   const similar=values.filter(x=>relatedCandidate(task.name,x));
-  const tagged=[...new Set([...named,...similar])].filter(v=>ids.has(normalize(v.memberId))||(v.website&&sites.has(host(v.website))));
+  const numbered=similar.filter(v=>ids.has(numericId(v.memberId)));
+  if(numbered.length===1)return {match:numbered[0]};
+  if(numbered.length>1)return {review:true};
+  const tagged=similar.filter(v=>v.website&&sites.has(host(v.website)));
   if(tagged.length===1)return {match:tagged[0]};
   if(tagged.length>1||named.length>1)return {review:true};
   if(named.length===1)return {match:named[0]};
   return similar.length ? {review:true} : {};
 }
 export function searchTerms(name){
-  const original=String(name||'').trim().replace(/\s+/g,' ');
+  const variants=nameVariants(name);
+  if(variants.length>1)return [...new Set([...variants,...variants.flatMap(searchTerms)])].slice(0,4);
+  const original=(variants[0]||'').replace(/\s+/g,' ');
   const clean=original.replace(legalSuffix,'').replace(/[\s(,.-]+$/u,'');
   const words=clean.match(/[\p{L}\p{N}]+/gu)||[];
   const shorter=clean!==original?clean:words.length>=4?words.slice(0,3).join(' '):'';
   return [original,...(shorter.length>=6&&normalize(shorter)!==normalize(original)?[shorter]:[])];
 }
 export const WCA_SITES=['wcaworld.com','elitegln.com'];
-const WCA_NETWORKS=['1','2','3','4','5','13','15','16','18','22','38','61','98','107','108','118','124'];
-export function searchUrl(source,term,key='compname',networks=WCA_NETWORKS) {
+export function searchUrl(source,term,key='compname') {
   if(source==='JC')return 'https://www.jctrans.com/en/company/'+(term?`?${key}=${encodeURIComponent(term)}`:'');
-  const url=new URL('https://www.wcaworld.com/Directory');
-  if(term){
-    for(const [k,v] of Object.entries({siteID:'24',pageIndex:'1',pageSize:'50',searchby:key==='memberid'?'ID':'CompanyName',orderby:'CompanyName',keyword:term,layout:'v1',submitted:'search'}))url.searchParams.set(k,v);
-    // WCA's ordinary directory form submits the selected general networks
-    // as repeated values. Without any network its public results can be empty.
-    for(const id of networks.length?networks:WCA_NETWORKS)url.searchParams.append('networkIds',id);
-  }
-  return url.href;
+  return 'https://www.wcaworld.com/Directory';
 }
 // JCtrans CompanySearch: use the directory's mounted form so it issues its own lookup.
 // Chrome serializes this function; all browser dependencies must be inside it.
@@ -177,9 +178,9 @@ export async function submitJc(term,key){
 }
 // Executed by Chrome on the directory page. Submit the visible form in the user's session.
 export function submitWca(name,diagnose=false,key='compname'){
-  const networkOptions=[...(document.querySelectorAll?.('#wcaList option[value], #specialtyList option[value]')||[])].filter(o=>!o.disabled&&/^\d+$/.test(o.value));
-  const networks=[...new Set(networkOptions.map(o=>o.value))];
-  const fail=reason=>diagnose?{diagnostic:reason,networks}:false;
+  const fail=(reason,formUrl)=>diagnose?{diagnostic:reason,formUrl}:false;
+  // WCA applies its own defaults when the page initializes, just as for a person.
+  if(document.readyState&&document.readyState!=='complete')return fail('WCA 搜索页面仍在初始化');
   const form=document.querySelector('#directory-search')||document.querySelector('form:has(select[name="searchby"]):has(input[name="keyword"])');
   if(!form)return fail('未找到 WCA 搜索表单');
   const by=form.querySelector('#searchby')||form.querySelector('select[name="searchby"]');
@@ -191,17 +192,24 @@ export function submitWca(name,diagnose=false,key='compname'){
     by.dispatchEvent(new Event('change',{bubbles:true}));
   }
   if(by.value!==method)return fail('WCA 未提供所需的搜索选项');
-  for(const option of networkOptions)option.selected=true;
   const keyword=input(),submit=form.querySelector('#btn_search')||form.querySelector('button[type="submit"], input[type="submit"]');
-  if(!keyword||keyword.disabled||keyword.readOnly)return fail('WCA 公司名称输入框未就绪');
+  if(!keyword||keyword.disabled||keyword.readOnly)return fail('WCA 搜索输入框未就绪');
   if(!submit||submit.disabled)return fail('WCA 搜索按钮未就绪');
-  const order=form.querySelector('#orderby')||form.querySelector('select[name="orderby"]');
-  if(order)order.value='CompanyName';
   keyword.value=name;
   keyword.dispatchEvent(new Event('input',{bubbles:true}));
   keyword.dispatchEvent(new Event('change',{bubbles:true}));
-  submit.click();
-  return diagnose?{submitted:true,networks}:true;
+  // Capture exactly what the site's GET form would send. Do not choose filters.
+  let formUrl;
+  try{
+    const verb=submit.getAttribute('formmethod')||form.method;
+    if(verb.toLowerCase()==='get'){
+      const u=new URL(submit.getAttribute('formaction')||form.action,location.href);
+      u.search=new URLSearchParams(new FormData(form,submit)).toString();
+      formUrl=u.href;
+    }
+  }catch{}
+  try{submit.click();}catch{return fail('未能点击 WCA 搜索按钮',formUrl);}
+  return diagnose?{submitted:true,formUrl}:true;
 }
 // These functions are injected into a page; they cannot use variables from this module.
 export function pageGate(source,allowRisk=false){
@@ -240,7 +248,10 @@ export function listPage(source,wcaSites=['wcaworld.com','elitegln.com']) {
       const name=[ownLabel?text(ownLabel):text(label),text(a),a.title,a.querySelector('img[alt]')?.alt].map(s=>(s||'').split('\n')[0].replace(/^\[ID:\s*\d+\]\s*/i,'').trim()).find(s=>s.length>1&&s.length<260&&!/^(?:(?:view|more|visit)\b|details?$|profile$|详情|联系)/i.test(s));
       if(!name)continue;
       const id=text(region).match(/(?:\bmember(?:ship)?\s*(?:id|no\.?|number)|会员\s*(?:ID|编号))\s*[:：#]?\s*(\d+)\b/i)?.[1]||(wca?u.pathname.match(/\/members\/(\d+)/i)?.[1]||'':'');
-      const website=[...(region?.querySelectorAll('a[href]')||[])].map(el=>el.href).find(h=>/^https?:/.test(h)&&!/(jctrans|wcaworld|linkedin|facebook)\./i.test(h))||'';
+      const website=[...(region?.querySelectorAll('a[href]')||[])].find(el=>{
+        const caption=text(el);
+        return (/^https?:\/\/|^www\./i.test(caption)||/^(?:company )?web ?site$|^官网$/i.test(caption))&&/^https?:/.test(el.href)&&!/(?:jctrans|wcaworld|elitegln|linkedin|facebook)\./i.test(el.href);
+      })?.href||'';
       // The last segment is the stable company identifier, unlike a country/name label.
       const uid=wca?'':u.pathname.match(/\/company\/([a-z0-9]{4,})(?:\/|$)/i)?.[1]||'';
       if(!wca)u.search='';

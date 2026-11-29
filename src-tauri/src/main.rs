@@ -3,9 +3,12 @@ mod bridge;
 mod db;
 mod model;
 mod workbook;
+mod writing;
 
 use serde::Serialize;
 use std::{
+    fs::{File, OpenOptions},
+    io::{self, Write},
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
@@ -24,6 +27,44 @@ fn home() -> Result<PathBuf> {
         .map(|p| p.join("ChimonOutreach"))
         .ok_or_else(|| "无法定位本地数据目录".into())
 }
+fn open_desktop_lock(dir: &Path) -> io::Result<File> {
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(dir.join("desktop.lock"))
+}
+fn desktop_is_running() -> bool {
+    let Ok(dir) = home() else {
+        return false;
+    };
+    let Ok(probe) = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(dir.join("desktop.lock"))
+    else {
+        return false;
+    };
+    matches!(probe.try_lock(), Err(std::fs::TryLockError::WouldBlock))
+}
+fn lifecycle(dir: &Path, event: &str) {
+    let target = dir.join("desktop-session.log");
+    let truncate = std::fs::metadata(&target).is_ok_and(|m| m.len() >= 65536);
+    if let Ok(mut log) = OpenOptions::new()
+        .create(true)
+        .write(true)
+        .append(!truncate)
+        .truncate(truncate)
+        .open(target)
+    {
+        let epoch = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let _ = writeln!(log, "{epoch} pid={} {event}", std::process::id());
+    }
+}
 #[cfg(test)]
 thread_local! {
     static TEST_HOME: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
@@ -40,6 +81,7 @@ struct Settings {
     bridge_status: &'static str,
     bridge_version: &'static str,
     concurrency: usize,
+    lookup_protection: db::LookupProtection,
 }
 #[tauri::command]
 fn settings() -> Result<Settings> {
@@ -51,11 +93,16 @@ fn settings() -> Result<Settings> {
         bridge_status: db::browser_status(bridge::expected_version())?,
         bridge_version: bridge::expected_version(),
         concurrency: db::concurrency()?,
+        lookup_protection: db::lookup_protection()?,
     })
 }
 #[tauri::command]
 fn save_concurrency(value: usize) -> Result<()> {
     db::set_concurrency(value)
+}
+#[tauri::command]
+fn save_lookup_protection(enabled: bool, threshold: u32) -> Result<()> {
+    db::set_lookup_protection(enabled, threshold)
 }
 #[tauri::command]
 fn save_key(api_key: String) -> Result<()> {
@@ -92,10 +139,7 @@ async fn import_file(
     mapping: workbook::Columns,
 ) -> Result<i64> {
     tauri::async_runtime::spawn_blocking(move || {
-        let t = match template {
-            Some(p) => workbook::template(Path::new(&p))?,
-            None => workbook::doc_text(include_bytes!("../../resources/template.docx"))?,
-        };
+        let t = writing::Template::read(template.as_deref().map(Path::new))?;
         let r = match routes {
             Some(p) => std::fs::read_to_string(p).map_err(err)?,
             None => include_str!("../../resources/routes.txt").to_string(),
@@ -104,14 +148,10 @@ async fn import_file(
             .chars()
             .filter(|c| !matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'|'\u{feff}'))
             .collect();
-        if t.trim().is_empty()
-            || r.trim().is_empty()
-            || t.chars().count() > 60000
-            || r.chars().count() > 30000
-        {
+        if r.trim().is_empty() || r.chars().count() > 30000 {
             return Err("模板或航线文件为空，或超过参考资料长度限制".into());
         }
-        db::import(Path::new(&path), &sheet, &t, &r, mapping)
+        db::import_named(Path::new(&path), &sheet, &t.text, &t.name, &r, mapping)
     })
     .await
     .map_err(err)?
@@ -127,8 +167,9 @@ fn job_detail(
     filter: String,
     search: String,
     page_size: usize,
+    round: Option<i64>,
 ) -> Result<db::Detail> {
-    db::detail(id, offset, &filter, &search, page_size)
+    db::detail_round(id, offset, &filter, &search, page_size, round)
 }
 #[tauri::command]
 fn pause_job(id: i64) -> Result<()> {
@@ -159,9 +200,45 @@ fn run_job(id: i64, limit: usize, start_row: Option<usize>) -> Result<()> {
     db::run(id, limit, start_row)
 }
 #[tauri::command]
-fn regenerate_job(id: i64) -> Result<()> {
+fn regenerate_job(id: i64, mode: String, next: Option<db::rounds::Next>) -> Result<usize> {
     ensure_key()?;
-    db::regenerate_all(id)
+    db::run_round(id, &mode, next)
+}
+#[tauri::command]
+fn writing_setup(id: i64, round: Option<i64>) -> Result<db::rounds::Setup> {
+    db::rounds::setup(id, round)
+}
+#[tauri::command]
+fn default_writing_rules() -> writing::Rules {
+    writing::Rules::default()
+}
+#[tauri::command]
+async fn inspect_template(path: Option<String>) -> Result<writing::Template> {
+    tauri::async_runtime::spawn_blocking(move || {
+        writing::Template::read(path.as_deref().map(Path::new))
+    })
+    .await
+    .map_err(err)?
+}
+#[tauri::command]
+async fn save_template(id: i64, path: Option<String>) -> Result<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        db::rounds::set_template(id, writing::Template::read(path.as_deref().map(Path::new))?)
+    })
+    .await
+    .map_err(err)?
+}
+#[tauri::command]
+fn save_writing_rules(id: i64, rules: writing::Rules) -> Result<()> {
+    db::rounds::set_rules(id, rules)
+}
+#[tauri::command]
+fn company_versions(id: i64, company: i64) -> Result<Vec<db::rounds::Version>> {
+    db::rounds::history(id, company)
+}
+#[tauri::command]
+fn delete_draft_history(id: i64, round: Option<i64>, company: Option<i64>) -> Result<usize> {
+    db::rounds::delete_history(id, round, company)
 }
 #[tauri::command]
 fn enqueue_regeneration(id: i64, companies: Vec<i64>) -> Result<db::Enqueued> {
@@ -186,8 +263,8 @@ fn save_profile(id: i64, company: i64, profile: db::Profile) -> Result<()> {
     db::manual(id, company, profile)
 }
 #[tauri::command]
-async fn export_job(id: i64, path: String) -> Result<()> {
-    tauri::async_runtime::spawn_blocking(move || db::export(id, Path::new(&path)))
+async fn export_job(id: i64, path: String, round: Option<i64>) -> Result<()> {
+    tauri::async_runtime::spawn_blocking(move || db::export_round(id, Path::new(&path), round))
         .await
         .map_err(err)?
 }
@@ -284,18 +361,19 @@ fn main() {
     if std::fs::create_dir_all(&dir).is_err() {
         return;
     }
-    let Ok(lock) = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(dir.join("desktop.lock"))
-    else {
+    let Ok(lock) = open_desktop_lock(&dir) else {
         return;
     };
     if lock.try_lock().is_err() {
         return;
     }
+    lifecycle(&dir, "desktop-start");
+    let fallback = std::panic::take_hook();
+    let panic_dir = dir.clone();
+    std::panic::set_hook(Box::new(move |info| {
+        lifecycle(&panic_dir, "rust-panic");
+        fallback(info);
+    }));
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Worker::default())
@@ -311,6 +389,7 @@ fn main() {
             settings,
             save_key,
             save_concurrency,
+            save_lookup_protection,
             test_model,
             inspect,
             inspect_columns,
@@ -323,6 +402,13 @@ fn main() {
             retry_review_and_continue,
             run_job,
             regenerate_job,
+            writing_setup,
+            default_writing_rules,
+            inspect_template,
+            save_template,
+            save_writing_rules,
+            company_versions,
+            delete_draft_history,
             enqueue_regeneration,
             run_queued,
             company_detail,
@@ -332,8 +418,32 @@ fn main() {
             chrome_setup,
             open_directory
         ])
-        .run(tauri::generate_context!());
-    if let Err(e) = result {
-        eprintln!("启动失败：{e}");
+        .build(tauri::generate_context!());
+    match result {
+        Ok(app) => app.run(move |app, event| match event {
+            tauri::RunEvent::WindowEvent {
+                event: tauri::WindowEvent::CloseRequested { .. },
+                ..
+            } => lifecycle(&dir, "window-close-requested"),
+            // Invalidate outstanding attempts before exiting. The lock remains held
+            // until process exit, and the bridge can never lease a paused job.
+            tauri::RunEvent::ExitRequested { .. } => {
+                if app.state::<Worker>().0.swap(false, Ordering::Relaxed) {
+                    match db::suspend("工作台已关闭；已保存的结果保留，重新打开后点击继续处理。")
+                    {
+                        Ok(()) => lifecycle(&dir, "desktop-exit-requested: queue suspended"),
+                        Err(_) => {
+                            lifecycle(&dir, "desktop-exit-requested: queue suspension failed")
+                        }
+                    }
+                }
+            }
+            tauri::RunEvent::Exit => lifecycle(&dir, "desktop-exit"),
+            _ => {}
+        }),
+        Err(e) => {
+            lifecycle(&dir, "startup-failed");
+            eprintln!("启动失败：{e}");
+        }
     }
 }

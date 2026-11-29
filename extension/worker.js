@@ -51,6 +51,11 @@ function connect(){
       if(port!==connection)return;
       if(msg.error){icon('!',msg.error);return;}
       if(msg.extensionVersion!==version){icon('!','工作台未确认扩展版本。请在当前开发版中准备扩展，再重新连接。');return;}
+      if(msg.desktopClosed){
+        cancel(work);
+        icon('!','工作台未打开；重新打开后可继续处理');
+        return;
+      }
       if(msg.cancel&&work?.task.id===msg.cancel.id&&work.task.revision===msg.cancel.revision)cancel(work);
       icon('ON',work?'正在查找公司':`已连接工作台 · 扩展 ${version}`);
       if(msg.task&&!work){
@@ -150,8 +155,13 @@ async function directory(w,term,key){
   const submitted=await until(w,tabId,wca?submitWca:submitJc,wca?[term,true,key]:[term,key],wca?v=>v===true||v?.submitted:Boolean,10000,u=>isDirectory(source,u)&&!(u.searchParams.get('keyword')||u.searchParams.get('compname')||u.searchParams.get('memberid')));
   if(submitted.blocked||!alive(w))return {...submitted,tabId};
   const formIssue=wca&&!submitted.accepted?'无法提交 WCA 搜索：'+(submitted.data?.diagnostic||submitted.diagnostic):'';
+  const target=u=>isDirectory(source,u)&&queryIs(u,wca?'keyword':key,term);
+  const formUrl=parsed(submitted.data?.formUrl);
+  const replay=onSite(source,formUrl)&&target(formUrl)&&queryIs(formUrl,'searchby',key==='memberid'?'ID':'CompanyName')?formUrl.href:'';
   if(!submitted.accepted){
-    tabId=await navigate(w,'directory',searchUrl(source,term,key,submitted.data?.networks));if(tabId==null)return {};
+    // With no prepared WCA form there is no trustworthy result URL to replay.
+    if(wca&&!replay)return {diagnostic:formIssue};
+    tabId=await navigate(w,'directory',wca?replay:searchUrl(source,term,key));if(tabId==null)return {};
   }
   async function waitResults(max){
     let signature,stableSince;
@@ -161,13 +171,13 @@ async function directory(w,term,key){
       if(!snapshot){signature=undefined;return false;}
       if(snapshot!==signature){signature=snapshot;stableSince=Date.now();}
       return Date.now()-stableSince>=(v.empty?1400:650);
-    },max,u=>isDirectory(source,u)&&queryIs(u,wca?'keyword':key,term));
+    },max,target);
   }
   let r=await waitResults(wca&&submitted.accepted?9500:14500);
   let issue=formIssue;
-  if(wca&&submitted.accepted&&!r.accepted&&!r.blocked&&alive(w)){
+  if(wca&&replay&&submitted.accepted&&!r.accepted&&!r.blocked&&alive(w)){
     issue='已点击 WCA 搜索，未读到结果：'+r.diagnostic;
-    tabId=await navigate(w,'directory',searchUrl(source,term,key,submitted.data?.networks));if(tabId==null)return {};
+    tabId=await navigate(w,'directory',replay);if(tabId==null)return {};
     r=await waitResults(14500);
   }
   if(r.blocked)return {...r,tabId};

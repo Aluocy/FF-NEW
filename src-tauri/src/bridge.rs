@@ -114,6 +114,18 @@ pub(crate) fn message(v: Value) -> Result<Value> {
             json!({"error":format!("{observed}，工作台需要 {expected}。请准备扩展后，在 Chrome 扩展页重新加载 CHIMON。")}),
         );
     }
+    // Chrome owns this process, so it can survive a desktop exit or crash.
+    // Use the OS lock, not a saved job status, to decide whether to do work.
+    if kind != "off" && !crate::desktop_is_running() {
+        let cancel = if let (Some(id), Some(revision)) = (v["id"].as_i64(), v["revision"].as_i64())
+        {
+            db::release_search(id, revision)?;
+            json!({"id":id,"revision":revision})
+        } else {
+            Value::Null
+        };
+        return Ok(json!({"desktopClosed":true,"cancel":cancel,"extensionVersion":expected}));
+    }
     match kind {
         "poll" => Ok(json!({"task":db::search()?,"extensionVersion":expected})),
         "pulse" => {

@@ -20,12 +20,18 @@ test('keeps the full company name on JC, with one bounded fallback term',()=>{
   assert.equal(j.hostname,'www.jctrans.com'); assert.equal(j.searchParams.get('compname'),name);
   assert.deepEqual(searchTerms('Arab Italian Co. For Cargo And Transport'),['Arab Italian Co. For Cargo And Transport','Arab Italian Co']);
   assert.deepEqual(searchTerms('SAFE TRANS'),['SAFE TRANS']);
+  const aliases='Temoore Freight Agents CC | DN Freight';
+  assert.ok(searchTerms(aliases).includes('DN Freight'));
+  assert.equal(choose({name:aliases},[candidate('A','DN Freight')]).match.url,'A');
 });
 const visible={getClientRects:()=>[{}]};
 function withPage(document,location,action){
-  const d=globalThis.document,l=globalThis.location;
-  try{globalThis.document=document;globalThis.location=location;return action();}
-  finally{globalThis.document=d;globalThis.location=l;}
+  const d=globalThis.document,l=globalThis.location,f=globalThis.FormData;
+  try{
+    globalThis.document=document;globalThis.location=location;
+    if(document.formData)globalThis.FormData=class{constructor(){return document.formData();}};
+    return action();
+  }finally{globalThis.document=d;globalThis.location=l;globalThis.FormData=f;}
 }
 test('reads the JC company name from its card when the detail link contains only a logo',()=>{
   const card={innerText:'SAFE TRANS',querySelector:s=>s.includes('.mem-card__name')?{innerText:'SAFE TRANS'}:null,querySelectorAll:()=>[]};
@@ -45,21 +51,27 @@ test('enters the WCA keyword after switching the search type and submits the liv
   const input={value:'',dispatchEvent:()=>{}};
   const by={...visible,value:'CountryCode',dispatchEvent:()=>{input.value='';}};
   const order={value:'CountryCity'};
+  const options=[{value:'701',selected:true},{value:'802',selected:false}];
   let submitted;
-  const button={click:()=>{submitted=[by.value,input.value,order.value];}};
+  const button={getAttribute:()=>null,click:()=>{submitted=[by.value,input.value,order.value];}};
   const fields={'#searchby':by,'#keyword':input,'#btn_search':button,'#orderby':order};
-  const doc={querySelector:s=>s==='#directory-search'?{querySelector:k=>fields[k]}:null};
-  assert.equal(new URL(searchUrl('WCA')).search,'');
-  const fallback=new URL(searchUrl('WCA','Dispatch Global Logistics'));
-  assert.equal(fallback.searchParams.get('keyword'),'Dispatch Global Logistics');
-  assert.ok(fallback.searchParams.getAll('networkIds').length>1);
-  assert.equal(withPage(doc,{},()=>submitWca('Dispatch Global Logistics')),true);
-  assert.deepEqual(submitted,['CompanyName','Dispatch Global Logistics','CompanyName']);
-  const idUrl=new URL(searchUrl('WCA','57946','memberid'));
-  assert.equal(idUrl.searchParams.get('searchby'),'ID');
-  assert.ok(idUrl.searchParams.getAll('networkIds').includes('4'));
-  assert.equal(withPage(doc,{},()=>submitWca('57946',false,'memberid')),true);
-  assert.deepEqual(submitted,['ID','57946','CompanyName']);
+  const directory=searchUrl('WCA');
+  const doc={readyState:'complete',querySelector:s=>s==='#directory-search'?{action:directory,method:'get',querySelector:k=>fields[k]}:null,
+    querySelectorAll:()=>options,
+    formData:()=>[['searchby',by.value],['keyword',input.value],['orderby',order.value],...options.filter(o=>o.selected).map(o=>['networkIds',o.value])]};
+  assert.equal(new URL(directory).search,'');
+  const result=withPage(doc,new URL(directory),()=>submitWca('Dispatch Global Logistics',true));
+  assert.equal(result.submitted,true);
+  const replay=new URL(result.formUrl);
+  assert.equal(replay.searchParams.get('keyword'),'Dispatch Global Logistics');
+  assert.deepEqual(replay.searchParams.getAll('networkIds'),['701']);
+  assert.equal(options[1].selected,false);
+  assert.deepEqual(submitted,['CompanyName','Dispatch Global Logistics','CountryCity']);
+  options[0].selected=false;
+  const id=withPage(doc,new URL(directory),()=>submitWca('57946',true,'memberid'));
+  assert.equal(new URL(id.formUrl).searchParams.get('searchby'),'ID');
+  assert.equal(new URL(id.formUrl).searchParams.has('networkIds'),false);
+  assert.deepEqual(submitted,['ID','57946','CountryCity']);
 });
 
 // Exercise the real worker, with Chrome's transport replaced by a test connection.
@@ -79,6 +91,8 @@ test('reports the loaded Chrome manifest version and waits for the desktop ackno
     assert.equal(badges.at(-1),'!');
     receive({ok:true,extensionVersion:version});
     assert.equal(badges.at(-1),'ON');
+    receive({desktopClosed:true,extensionVersion:version});
+    assert.equal(badges.at(-1),'!');
   }finally{
     if(request)await new Promise(resolve=>request({action:'disconnect'},null,resolve));
     globalThis.chrome=prev;
@@ -136,11 +150,17 @@ test('cleans query tabs, continues across sites after a company risk flag, and p
     const old=tabs.get(tabId);
     tabs.set(tabId,{id:tabId,url:old?.url||'about:blank',pendingUrl:href,next:href,status:'loading'});
   };
+  let missingWcaForm=false;
   const wcaForm=tabId=>{
     const input={value:'',dispatchEvent:()=>{}};
     const by={...visible,value:'CountryCode',dispatchEvent:()=>{}};
-    const fields={'#searchby':by,'#keyword':input,'#btn_search':{click:()=>{if(!inertWcaForm)tabUpdate(tabId,`https://www.wcaworld.com/Directory?searchby=CompanyName&keyword=${encodeURIComponent(input.value)}`);}}};
-    return {title:'WCA Directory',body:{},querySelector:s=>s==='#directory-search'?{querySelector:k=>fields[k]}:null,querySelectorAll:()=>[]};
+    const formData=()=>[['searchby',by.value],['keyword',input.value],['networkIds','701']];
+    const base=searchUrl('WCA');
+    const fields={'#searchby':by,'#keyword':input,'#btn_search':{getAttribute:()=>null,click:()=>{
+      if(brokenWcaForm)throw Error('click failed');
+      if(!inertWcaForm)tabUpdate(tabId,base+'?'+new URLSearchParams(formData()));
+    }}};
+    return {title:'WCA Directory',body:{},formData,querySelector:s=>s==='#directory-search'?{action:base,method:'get',querySelector:k=>fields[k]}:null,querySelectorAll:()=>[]};
   };
   function jcForm(tabId){
     const mode=jcModes.get(tabId)||{key:'',expanded:false,value:''};
@@ -163,7 +183,7 @@ test('cleans query tabs, continues across sites after a company risk flag, and p
     if(url.href===offices[0].url)return fixtureProfile('WCA',offices[0].name,'',duplicateContact?'west@example.com':'east@example.com');
     if(url.href===offices[1].url)return fixtureProfile('WCA',offices[1].name,'','west@example.com');
     if(url.href===jc.url)return fixtureProfile('JC',jc.name,'156543');
-    if(url.pathname==='/Directory')return url.searchParams.has('keyword')?url.searchParams.get('keyword')==='Nothing Found'?fixtureDirectory('WCA',[],{empty:true}):fixtureDirectory('WCA',url.searchParams.get('keyword')==='Dup Freight'?offices:[wca]):brokenWcaForm?{title:'Member Directory',body:{},querySelector:()=>null,querySelectorAll:()=>[]}:wcaForm(tabId);
+    if(url.pathname==='/Directory')return url.searchParams.has('keyword')?url.searchParams.get('keyword')==='Nothing Found'?fixtureDirectory('WCA',[],{empty:true}):fixtureDirectory('WCA',url.searchParams.get('keyword')==='Dup Freight'?offices:[wca]):missingWcaForm?{title:'Member Directory',body:{},querySelector:()=>null,querySelectorAll:()=>[]}:wcaForm(tabId);
     if(['/en/risk/','/en/login/'].includes(url.pathname))return {title:'Site notice',body:{},querySelectorAll:()=>[]};
     if(url.searchParams.get('memberid')==='156543')return fixtureDirectory('JC',[jc]);
     if(url.searchParams.has('compname'))return fixtureDirectory('JC',[jc],{loading:fn.name==='listPage'&&listingReads++===0});
@@ -238,7 +258,7 @@ test('cleans query tabs, continues across sites after a company risk flag, and p
     brokenWcaForm=true;
     const next=await run({id:4,source:'WCA',name:wca.name});
     assert.equal(next.status,'found');
-    assert.ok(navigations.some(([,url])=>url.searchParams.getAll('networkIds').length>1));
+    assert.deepEqual(navigations.at(-2)[1].searchParams.getAll('networkIds'),['701']);
     const login=await run({id:5,source:'JC',name:'Login Test'});
     assert.equal(login.status,'pause');
     assert.match(login.note,/登录/);
@@ -247,7 +267,7 @@ test('cleans query tabs, continues across sites after a company risk flag, and p
     brokenWcaForm=false;inertWcaForm=true;
     const stalled=await run({id:6,source:'WCA',name:wca.name});
     assert.equal(stalled.status,'found');
-    assert.ok(navigations.at(-2)[1].searchParams.has('networkIds'));
+    assert.deepEqual(navigations.at(-2)[1].searchParams.getAll('networkIds'),['701']);
     inertWcaForm=false;
     const beforeOffices=navigations.length;
     const match=await run({id:7,source:'WCA',name:'Dup Freight',contacts:{emails:['WEST@EXAMPLE.COM']}});
@@ -262,7 +282,22 @@ test('cleans query tabs, continues across sites after a company risk flag, and p
     assert.match(ambiguous.note,/多个详情有相同联系方式/);
     const empty=await run({id:9,source:'WCA',name:'Nothing Found'});
     assert.equal(empty.status,'missing');
+    const start=navigations.length;
+    missingWcaForm=true;
+    const absent=await run({id:10,source:'WCA',name:'Missing Form'});
+    assert.equal(absent.status,'technical');
+    assert.match(absent.note,/未找到 WCA 搜索表单/);
+    assert.ok(navigations.slice(start).every(([,url])=>!url.search));
     assert.deepEqual([...tabs.keys()],[90]);
+    missingWcaForm=false;
+    nativeMessage({extensionVersion:version,task:{id:11,revision:3,source:'WCA',name:wca.name}});
+    await flush();
+    assert.equal(tabs.size,2);
+    nativeMessage({extensionVersion:version,desktopClosed:true,cancel:{id:11,revision:3}});
+    t.mock.timers.tick(350);
+    await flush();
+    assert.deepEqual([...tabs.keys()],[90]);
+    assert.ok(!messages.some(m=>m.kind==='done'&&m.id===11));
   }finally{
     if(runtimeMessage)await new Promise(resolve=>runtimeMessage({action:'disconnect'},null,resolve));
     globalThis.chrome=previous;
