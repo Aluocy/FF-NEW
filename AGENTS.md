@@ -1,6 +1,6 @@
 # CHIMON 开发信工作台
 
-- 按用户约定，功能修改和复测优先在 `D:\FF\email-test` 的 `codex/test` 或基于它的功能分支进行。
+- 按用户约定，功能修改和复测优先在 `D:\FF\email-test` 的 `test` 或基于它的功能分支进行。
 - 用户要求打开工作台时，直接打开 `D:\FF\email-test\src-tauri\target\release\chimon-outreach.exe` 测试版。用 `npm.cmd run dev:test` 开发调试，用 `npm.cmd run build:test` 更新独立测试 EXE。测试使用 `%LOCALAPPDATA%\ChimonOutreachTest` 和测试 Chrome 扩展。
 - 生产工作目录是 `D:\FF\email`。用户确认要发布的版本后，再按验收提交准备生产更新。
 - 测试数据准备、导入、导出和 Chrome 扩展注册均使用测试环境。流程见 [测试与发布](docs/TEST_AND_RELEASE.md)。

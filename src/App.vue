@@ -318,7 +318,12 @@ function beginManual(c:Company){manual.value=c.profile?{...c.profile}:{source:c.
 function submitManual(c:Company){if(!manual.value||!current.value)return;void act('manual',async()=>{await invoke('save_profile',{id:current.value?.id,company:c.id,profile:manual.value});manual.value=null;ok.value='资料已保存，启动任务后生成开发信。';});}
 function saveKey(clear=false){if(!clear&&!key.value.trim())return;void act('key',async()=>{await invoke('save_key',{apiKey:clear?'':key.value});key.value='';ok.value=clear?'API Key 已移除':'API Key 已保存在 Windows 凭据管理器';});}
 function checkModel(){void act('model',async()=>{await invoke('test_model');ok.value='模型连接和结构化输出测试通过。';});}
-function install(){void act('chrome',async()=>{folder.value=await invoke<string>('chrome_setup');await invoke('open_directory',{path:folder.value});ok.value='扩展目录已准备好。更新时在 Chrome 扩展页重新加载现有扩展。';});}
+function install() {
+  void act('chrome', async () => {
+    folder.value = await invoke<string>('chrome_setup');
+    ok.value = '扩展已准备好。更新时请在 Chrome 扩展页重新加载现有扩展。';
+  });
+}
 async function copy(text:string){try{await navigator.clipboard.writeText(text);ok.value='已复制';}catch{error.value='无法访问剪贴板';}}
 const count=(n:number)=>new Intl.NumberFormat('zh-CN').format(n);
 </script>

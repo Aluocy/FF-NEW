@@ -1,6 +1,6 @@
 # 测试与发布
 
-`D:\FF\email-test` 用于开发和验收，`D:\FF\email` 用于生产。两个目录的 `origin` 指向同一个 GitHub 仓库，当前生产分支名为 `master`，测试分支名为 `codex/test`。
+`D:\FF\email-test` 用于开发和验收，`D:\FF\email` 用于生产。两个目录的 `origin` 指向同一个 GitHub 仓库，当前生产分支名为 `master`，测试分支名为 `test`。
 
 ## 启动测试版
 
@@ -13,7 +13,7 @@ npm.cmd run dev:test
 
 确认窗口标题显示「测试版」。它使用端口 `1421`，在自己的 `src-tauri\target` 下编译。需要一个可直接打开的测试 EXE 时，在测试目录运行 `npm.cmd run build:test`，成品位于测试目录的 `src-tauri\target\release\chimon-outreach.exe`。
 
-首次配置时，在测试版点「连接与设置 → 准备 Chrome 扩展」，再用单独的 Chrome 配置打开 `chrome://extensions`，加载 `%LOCALAPPDATA%\ChimonOutreachTest\chrome-extension`。扩展卡片显示「CHIMON 开发信工作台（测试版）」。点扩展中的「连接工作台」，按需在这个 Chrome 配置登录 JCtrans 或 WCA，并在测试工作台填测试 Key。以后扩展有新改动时，重新准备、重新加载测试扩展，然后重新连接即可。
+首次配置时，在测试版点「连接与设置 → 准备 Chrome 扩展」。在页面复制扩展目录，再用单独的 Chrome 配置打开 `chrome://extensions`，加载 `%LOCALAPPDATA%\ChimonOutreachTest\chrome-extension`。扩展卡片显示「CHIMON 开发信工作台（测试版）」。点扩展中的「连接工作台」，按需在这个 Chrome 配置登录 JCtrans 或 WCA，并在测试工作台填测试 Key。以后扩展有新改动时，重新准备、重新加载测试扩展，然后重新连接即可。
 
 生产数据在 `%LOCALAPPDATA%\ChimonOutreach`，测试数据在 `%LOCALAPPDATA%\ChimonOutreachTest`。两边各自保存导入的 Excel 底稿、任务、资料、正文、标题、历史轮次和续跑进度。测试版初始是空的。可以在两版分别导入同一个原始 Excel，导出时各自选输出文件。复测已有任务的升级时，用生产数据库的一致性备份和配套的 `workbooks` 副本。
 
@@ -24,7 +24,7 @@ Git 管代码。`origin` 是 GitHub 仓库地址的简称。测试和生产的 W
 | 命令 | 用途 |
 | --- | --- |
 | `git status --short --branch` | 显示所在分支和还没提交的文件。 |
-| `git switch codex/test` | 将当前目录切到本地已有的测试分支。`git switch -c 名称` 从当前位置创建并切到新分支。 |
+| `git switch test` | 将当前目录切到本地已有的测试分支。`git switch -c 名称` 从当前位置创建并切到新分支。 |
 | `git diff` | 查看未暂存的改动。 |
 | `git add 路径` | 选定要放进下一次提交的文件。新文件也要选。 |
 | `git commit -m '说明'` | 把已选文件存成一条本地记录。`git log -1 --oneline` 查看最新记录的编号。 |
@@ -33,12 +33,12 @@ Git 管代码。`origin` 是 GitHub 仓库地址的简称。测试和生产的 W
 
 ## 更新测试版并上传
 
-1. 在 PowerShell 进入 `D:\FF\email-test` 并运行 `git switch codex/test`。如果 Git 提示切换会覆盖本地改动，先检查这些改动的归属。
+1. 在 PowerShell 进入 `D:\FF\email-test` 并运行 `git switch test`。如果 Git 提示切换会覆盖本地改动，先检查这些改动的归属。
 2. 修改代码，用 `npm.cmd run dev:test` 调试，或用 `npm.cmd run build:test` 构建可双击的测试程序。打开测试版验证。
 3. 用 `git status --short --branch` 和 `git diff` 检查改动。使用 `git add` 逐项选文件，运行 `git diff --cached` 核对将要提交的内容，然后用 `git commit -m '说明改动'` 保存。
-4. 第一次运行 `git push -u origin codex/test`。之后在同一分支运行 `git push` 即可。打开 GitHub 仓库页面，在左上角分支下拉框选 `codex/test`，进入提交记录就能看到它。
+4. 第一次运行 `git push -u origin test`。之后在同一分支运行 `git push` 即可。打开 GitHub 仓库页面，在左上角分支下拉框选 `test`，进入提交记录就能看到它。
 
-要另开一条功能分支，先回到 `codex/test`，再运行 `git switch -c codex/feature-name`。首次上传的分支名也换成 `codex/feature-name`。
+要另开一条功能分支，先回到 `test`，再运行 `git switch -c feature-name`。首次上传的分支名也换成 `feature-name`。
 
 ## 验收后更新生产代码
 

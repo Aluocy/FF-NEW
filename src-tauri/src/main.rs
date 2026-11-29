@@ -323,20 +323,6 @@ async fn export_job(id: i64, path: String, round: Option<i64>) -> Result<()> {
 async fn chrome_setup(app: tauri::AppHandle) -> Result<String> {
     blocking(move || bridge::install(&app)).await
 }
-#[tauri::command]
-async fn open_directory(path: String) -> Result<()> {
-    blocking(move || {
-        if Path::new(&path) != home()?.join("chrome-extension") {
-            return Err("目录不受支持".into());
-        }
-        std::process::Command::new("explorer.exe")
-            .arg(path)
-            .spawn()
-            .map_err(err)?;
-        Ok(())
-    })
-    .await
-}
 
 struct Flight {
     id: i64,
@@ -478,8 +464,7 @@ fn main() {
             retry_item,
             save_profile,
             export_job,
-            chrome_setup,
-            open_directory
+            chrome_setup
         ])
         .build(context);
     match result {
