@@ -1,6 +1,6 @@
 [package]
 name = "chimon-outreach"
-version = "0.1.15"
+version = "0.1.21"
 edition = "2024"
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -21,3 +21,6 @@ sha2 = "0.10"
 tempfile = "3"
 dirs = "6"
 keyring = { version = "3", features = ["windows-native"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Power", "Win32_System_SystemServices", "Win32_System_Threading"] }

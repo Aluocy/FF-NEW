@@ -1,6 +1,6 @@
 {
   "productName": "Chimon Outreach",
-  "version": "0.1.15",
+  "version": "0.1.21",
   "identifier": "com.chimon.outreach",
   "build": {
     "beforeDevCommand": "npm run dev",

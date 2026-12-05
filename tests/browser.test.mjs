@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {choose,searchUrl,searchTerms,listPage,fuzzyName,fuzzyTerms,matchingContact,submitWca,profilePage,verifyContactProfile,verifyProfile} from '../extension/lookup.js';
+import {WCA_SITES,choose,searchUrl,searchTerms,listPage,fuzzyName,fuzzyTerms,matchingContact,submitWca,profilePage,pageGate,verifyContactProfile,verifyProfile} from '../extension/lookup.js';
 test('WCA corroborates similarly named listings with a detail member ID or official site', () => {
   const task = {source: 'WCA', name: 'Aero Africa', memberIds: ['40762'], websites: ['https://aero.example']};
   const listing = candidate('https://www.wcaworld.com/directory/members/40762', 'Aero Africa West');
@@ -14,7 +14,7 @@ const candidate=(url,name,memberId='',website='')=>({url,name,memberId,website})
 test('does not guess between duplicate names without an identifier',()=>{
   const a=candidate('A','Aero Africa','31'), b=candidate('B','Aero Africa','44');
   assert.deepEqual(choose({name:'Aero Africa'},[a,b]),{review:true});
-  assert.equal(choose({name:'Aero Africa',memberIds:['44']},[a,b]).match,b);
+  assert.equal(choose({name:'Aero Africa',memberIds:['44 | 91210']},[a,b]).match,b);
 });
 test('handles case, punctuation and legal suffixes without guessing a different company',()=>{
   const a=candidate('A','AERO AFRICA (PTY) LTD.');
@@ -57,12 +57,12 @@ test('reads the JC company name from its card when the detail link contains only
   assert.equal(loading.empty,false);
 });
 test('enters the WCA keyword after switching the search type and submits the live form',()=>{
-  const input={value:'',dispatchEvent:()=>{}};
+  const input={...visible,value:'',dispatchEvent:()=>{}};
   const by={...visible,value:'CountryCode',dispatchEvent:()=>{input.value='';}};
   const order={value:'CountryCity'};
   const options=[{value:'701',selected:true},{value:'802',selected:false}];
   let submitted;
-  const button={getAttribute:()=>null,click:()=>{submitted=[by.value,input.value,order.value];}};
+  const button={...visible,getAttribute:()=>null,click:()=>{submitted=[by.value,input.value,order.value];}};
   const fields={'#searchby':by,'#keyword':input,'#btn_search':button,'#orderby':order};
   const directory=searchUrl('WCA');
   const doc={readyState:'complete',querySelector:s=>s==='#directory-search'?{action:directory,method:'get',querySelector:k=>fields[k]}:null,
@@ -81,6 +81,14 @@ test('enters the WCA keyword after switching the search type and submits the liv
   assert.equal(new URL(id.formUrl).searchParams.get('searchby'),'ID');
   assert.equal(new URL(id.formUrl).searchParams.has('networkIds'),false);
   assert.deepEqual(submitted,['ID','57946','CountryCity']);
+});
+
+test('WCA reads the full limit notice even when it appears below the directory header',()=>{
+  const url=new URL(searchUrl('WCA'));
+  const doc={title:'WCA Directory',body:{innerText:`${'Directory header '.repeat(30)}\nYour access has been restricted due to exceeding\n the limit. Please try again next time.`},querySelectorAll:()=>[]};
+  const result=withPage(doc,url,()=>pageGate('WCA'));
+  assert.equal(result.status,'pause');
+  assert.match(result.note,/访问次数已达上限/);
 });
 
 // Exercise the real worker, with Chrome's transport replaced by a test connection.
@@ -146,7 +154,17 @@ test('reads the JC profile member ID; a qualifier or stale ID alone cannot ident
 test('cleans query tabs, continues across sites after a company risk flag, and pauses on login',async t=>{
   t.mock.timers.enable({apis:['setTimeout','setInterval','Date'],now:0});
   const version=JSON.parse((await import('node:fs')).readFileSync(new URL('../extension/manifest.json',import.meta.url),'utf8')).version, previous=globalThis.chrome;
-  let runtimeMessage, nativeMessage, seq=0, listingReads=0, failClose=false, brokenWcaForm=false, inertWcaForm=false, duplicateContact=false;
+  let runtimeMessage, nativeMessage, seq=0, listingReads=0, failClose=false, brokenWcaForm=false, inertWcaForm=false, duplicateContact=false, limitDetail=false;
+  let wcaClicks=0, nationalByIdOnly=false;
+  const nationalName='National Freight Service, S.R.L.';
+  const nationalMemberIds=['103758 | 91210', '91210'];
+  const national=candidate('https://www.jctrans.com/en/company/kmp1d91/','NATIONAL FREIGHT SERVICE','103758');
+  const blueName='Blue Line Egypt For Logistics Services & Trading';
+  const blue=candidate('https://www.globalaffinityalliance.com/directory/members/98369',`Alexandria - ${blueName} (Head Office)`);
+  const mesco=candidate('https://www.wcaworld.com/directory/members/84567','Marine & Engineering Services (Mesco)');
+  const air=candidate('https://www.wcaworld.com/directory/members/456','Alexandria - Air Ocean Line (Alexandria, Head Office)');
+  const other=candidate('https://www.wcaworld.com/directory/members/457','Mumbai - Infinity Ocean Line L.L.P. (Mumbai, Head Office)');
+  const limitPage={title:'WCA Directory',body:{innerText:`${'Directory header '.repeat(30)}\nYour access has been restricted due to exceeding the limit. Please try again next time.`},querySelectorAll:()=>[]};
   const offices=[candidate('https://www.wcaworld.com/directory/members/61','Dup Freight (East)'),candidate('https://www.wcaworld.com/directory/members/62','Dup Freight (West)')];
   const messages=[], tabs=new Map([[90,{id:90,url:"https://example.com/"}],[91,{id:91,url:"https://www.jctrans.com/en/company/"}]]), navigations=[], jcSubmissions=[];
   const session={outreachOwnedTabs:[91]};
@@ -159,17 +177,18 @@ test('cleans query tabs, continues across sites after a company risk flag, and p
     const old=tabs.get(tabId);
     tabs.set(tabId,{id:tabId,url:old?.url||'about:blank',pendingUrl:href,next:href,status:'loading'});
   };
-  let missingWcaForm=false;
+  let missingWcaForm=false, stalledScript;
   const wcaForm=tabId=>{
-    const input={value:'',dispatchEvent:()=>{}};
+    const input={...visible,value:'',dispatchEvent:()=>{}};
     const by={...visible,value:'CountryCode',dispatchEvent:()=>{}};
     const formData=()=>[['searchby',by.value],['keyword',input.value],['networkIds','701']];
     const base=searchUrl('WCA');
-    const fields={'#searchby':by,'#keyword':input,'#btn_search':{getAttribute:()=>null,click:()=>{
+    const fields={'#searchby':by,'#keyword':input,'#btn_search':{...visible,getAttribute:()=>null,click:()=>{
+      wcaClicks++;
       if(brokenWcaForm)throw Error('click failed');
       if(!inertWcaForm)tabUpdate(tabId,base+'?'+new URLSearchParams(formData()));
     }}};
-    return {title:'WCA Directory',body:{},formData,querySelector:s=>s==='#directory-search'?{action:base,method:'get',querySelector:k=>fields[k]}:null,querySelectorAll:()=>[]};
+    return {title:'WCA Directory',readyState:'interactive',body:{},formData,querySelector:s=>s==='#directory-search'?{action:base,method:'get',querySelector:k=>fields[k]}:null,querySelectorAll:()=>[]};
   };
   function jcForm(tabId){
     const mode=jcModes.get(tabId)||{key:'',expanded:false,value:''};
@@ -189,12 +208,32 @@ test('cleans query tabs, continues across sites after a company risk flag, and p
   function fixture(tabId,fn){
     const url=new URL(tabs.get(tabId).url);
     if(url.href===wca.url)return fixtureProfile('WCA',wca.name);
+    if(url.href===mesco.url)return fixtureProfile('WCA',mesco.name);
+    if(url.href===blue.url)return fixtureProfile('WCA',blueName);
+    if(url.pathname===new URL(air.url).pathname)return limitDetail?limitPage:fixtureProfile('WCA','Air Ocean Line');
     if(url.href===offices[0].url)return fixtureProfile('WCA',offices[0].name,'',duplicateContact?'west@example.com':'east@example.com');
     if(url.href===offices[1].url)return fixtureProfile('WCA',offices[1].name,'','west@example.com');
     if(url.href===jc.url)return fixtureProfile('JC',jc.name,'156543');
-    if(url.pathname==='/Directory')return url.searchParams.has('keyword')?url.searchParams.get('keyword')==='Nothing Found'?fixtureDirectory('WCA',[],{empty:true}):fixtureDirectory('WCA',url.searchParams.get('keyword')==='Dup Freight'?offices:[wca]):missingWcaForm?{title:'Member Directory',body:{},querySelector:()=>null,querySelectorAll:()=>[]}:wcaForm(tabId);
+    if(url.href===national.url)return fixtureProfile('JC',national.name,national.memberId);
+    if(url.pathname==='/Directory'){
+      const term=url.searchParams.get('keyword');
+      if(term==='Limit Test')return limitPage;
+      if(term===mesco.name)return fixtureDirectory('WCA',[mesco]);
+      if(term===blueName)return fixtureDirectory('WCA',[blue]);
+      if(term==='Nothing Found')return fixtureDirectory('WCA',[],{empty:true});
+      if(term==='Air Ocean Line')return fixtureDirectory('WCA',[air,{...air,url:air.url+'/?networkId=32'},other]);
+      if(term)return fixtureDirectory('WCA',term==='Dup Freight'?offices:[wca]);
+      return missingWcaForm?{title:'Member Directory',body:{},querySelector:()=>null,querySelectorAll:()=>[]}:wcaForm(tabId);
+    }
     if(['/en/risk/','/en/login/'].includes(url.pathname))return {title:'Site notice',body:{},querySelectorAll:()=>[]};
     if(url.searchParams.get('memberid')==='156543')return fixtureDirectory('JC',[jc]);
+    if(url.searchParams.get('memberid')===national.memberId)return fixtureDirectory('JC',[national]);
+    if(url.searchParams.get('memberid')==='91210')return fixtureDirectory('JC',[],{empty:true});
+    const companyTerm=url.searchParams.get('compname');
+    if(companyTerm?.startsWith('National Freight')){
+      const matches=companyTerm==='National Freight Service'&&!nationalByIdOnly;
+      return fixtureDirectory('JC',matches?[national]:[],{empty:!matches});
+    }
     if(url.searchParams.has('compname'))return fixtureDirectory('JC',[jc],{loading:fn.name==='listPage'&&listingReads++===0});
     if(url.pathname==='/en/company/')return jcForm(tabId);
     throw Error(`Unexpected page ${url}`);
@@ -218,7 +257,10 @@ test('cleans query tabs, continues across sites after a company risk flag, and p
       },
       remove:async id=>{if(failClose&&id===1){failClose=false;throw Error("Temporary close failure");}tabs.delete(id);}
     },
-    scripting:{executeScript:async({target:{tabId},func,args})=>[{result:withPage(fixture(tabId,func),new URL(tabs.get(tabId).url),()=>func(...args))}]}
+    scripting:{executeScript:async({target:{tabId},func,args})=>{
+      if(stalledScript&&func.name==='listPage')await stalledScript;
+      return [{result:withPage(fixture(tabId,func),new URL(tabs.get(tabId).url),()=>func(...args))}];
+    }}
   };
   const flush=()=>new Promise(resolve=>setImmediate(resolve));
   async function run(task){
@@ -265,8 +307,10 @@ test('cleans query tabs, continues across sites after a company risk flag, and p
     assert.deepEqual([...tabs.keys()],[90]);
     assert.equal(navigations.at(-1)[1].searchParams.get('compname'),'Gate Test');
     brokenWcaForm=true;
+    const beforeBroken=wcaClicks;
     const next=await run({id:4,source:'WCA',name:wca.name});
     assert.equal(next.status,'found');
+    assert.equal(wcaClicks-beforeBroken,1);
     assert.deepEqual(navigations.at(-2)[1].searchParams.getAll('networkIds'),['701']);
     const login=await run({id:5,source:'JC',name:'Login Test'});
     assert.equal(login.status,'pause');
@@ -274,9 +318,12 @@ test('cleans query tabs, continues across sites after a company risk flag, and p
     assert.deepEqual([...tabs.keys()],[90]);
     assert.deepEqual(session.outreachOwnedTabs,[]);
     brokenWcaForm=false;inertWcaForm=true;
-    const stalled=await run({id:6,source:'WCA',name:wca.name});
-    assert.equal(stalled.status,'found');
-    assert.deepEqual(navigations.at(-2)[1].searchParams.getAll('networkIds'),['701']);
+    const beforeStall=navigations.length, clicksBeforeStall=wcaClicks;
+    const stalled=await run({id:6,source:'WCA',name:wca.name,memberIds:['12345']});
+    assert.equal(stalled.status,'technical');
+    assert.match(stalled.note,/已提交 WCA 搜索/);
+    assert.equal(wcaClicks-clicksBeforeStall,1);
+    assert.deepEqual(navigations.slice(beforeStall).map(([,url])=>url.href),[searchUrl('WCA')]);
     inertWcaForm=false;
     const beforeOffices=navigations.length;
     const match=await run({id:7,source:'WCA',name:'Dup Freight',contacts:{emails:['WEST@EXAMPLE.COM']}});
@@ -299,6 +346,67 @@ test('cleans query tabs, continues across sites after a company risk flag, and p
     assert.ok(navigations.slice(start).every(([,url])=>!url.search));
     assert.deepEqual([...tabs.keys()],[90]);
     missingWcaForm=false;
+    const nationalTask={source:'JC',name:nationalName,memberIds:nationalMemberIds};
+    const beforeNational=jcSubmissions.length;
+    const nationalResult=await run({id:17,...nationalTask});
+    assert.equal(nationalResult.status,'found',nationalResult.note);
+    assert.equal(nationalResult.profile.url,national.url);
+    const nationalQueries=[['compname',nationalName],['compname','National Freight Service']];
+    assert.deepEqual(jcSubmissions.slice(beforeNational),nationalQueries);
+
+    nationalByIdOnly=true;
+    const beforeById=jcSubmissions.length;
+    const byIdResult=await run({id:18,...nationalTask});
+    assert.equal(byIdResult.status,'found',byIdResult.note);
+    assert.equal(byIdResult.profile.url,national.url);
+    assert.deepEqual(jcSubmissions.slice(beforeById),[...nationalQueries,['memberid','103758']]);
+    const beforeBlue=navigations.length;
+    const blueResult=await run({id:16,source:'WCA',name:blueName+' ,'});
+    assert.equal(blueResult.status,'found',blueResult.note);
+    assert.equal(blueResult.profile.name,blueName);
+    assert.deepEqual(navigations.slice(beforeBlue).map(([,url])=>url.searchParams.get('keyword')||url.href),[searchUrl('WCA'),blueName,blue.url]);
+    const beforeMesco=navigations.length, beforeMescoClick=wcaClicks;
+    const mescoResult=await run({id:15,source:'WCA',name:mesco.name,websites:['http://www.mesco-eg.com/']});
+    assert.equal(mescoResult.status,'found',mescoResult.note);
+    assert.equal(mescoResult.profile.url,mesco.url);
+    assert.equal(wcaClicks-beforeMescoClick,1);
+    assert.deepEqual(navigations.slice(beforeMesco).map(([,url])=>url.searchParams.get('keyword')||url.href),[searchUrl('WCA'),mesco.name,mesco.url]);
+    const beforeAir=navigations.length;
+    const airResult=await run({id:12,source:'WCA',name:'Air Ocean Line',websites:['http://www.airoceanline.com/']});
+    assert.equal(airResult.status,'found',airResult.note);
+    assert.equal(airResult.profile.name,'Air Ocean Line');
+    assert.equal(airResult.profile.url,air.url);
+    assert.deepEqual(navigations.slice(beforeAir).map(([,url])=>url.searchParams.get('keyword')||url.href),[searchUrl('WCA'),'Air Ocean Line',air.url]);
+    const beforeLimit=navigations.length;
+    const limited=await run({id:13,source:'WCA',name:'Limit Test',memberIds:['12345']});
+    assert.equal(limited.status,'pause');
+    assert.match(limited.note,/访问次数已达上限/);
+    assert.deepEqual(navigations.slice(beforeLimit).map(([,url])=>url.searchParams.get('keyword')||url.href),[searchUrl('WCA'),'Limit Test']);
+    limitDetail=true;
+    const detailLimited=await run({id:14,source:'WCA',name:'Air Ocean Line ,'});
+    assert.equal(detailLimited.status,'pause');
+    assert.equal(navigations.at(-1)[1].href,air.url);
+    limitDetail=false;
+    let releaseScript;
+    stalledScript=new Promise(resolve=>{releaseScript=resolve;});
+    const beforeHung=navigations.length;
+    nativeMessage({extensionVersion:version,task:{id:19,revision:1,source:'WCA',name:wca.name}});
+    for(let i=0;i<8;i++){await flush();t.mock.timers.tick(350);}
+    assert.equal(tabs.size,2);
+    assert.equal(navigations.at(-1)[1].searchParams.get('keyword'),wca.name);
+    assert.ok(!messages.some(m=>m.kind==='done'&&m.id===19));
+    t.mock.timers.tick(120000);
+    await flush();
+    const timeout=messages.find(m=>m.kind==='done'&&m.id===19);
+    assert.equal(timeout?.status,'technical');
+    assert.match(timeout.note,/WCA.+超过 120 秒/);
+    assert.deepEqual([...tabs.keys()],[90]);
+    stalledScript=undefined;
+    releaseScript();
+    await flush();
+    assert.equal(messages.filter(m=>m.kind==='done'&&m.id===19).length,1);
+    assert.equal(navigations.length,beforeHung+2);
+    assert.equal((await run({id:20,source:'WCA',name:wca.name})).status,'found');
     nativeMessage({extensionVersion:version,task:{id:11,revision:3,source:'WCA',name:wca.name}});
     await flush();
     assert.equal(tabs.size,2);
@@ -368,6 +476,33 @@ test('contact evidence matches an entire email or phone, never a domain or a sho
   assert.equal(matchingContact({phones:['+20 101-234-5678']},{phones:['12345678']}),'');
 });
 
+
+test('WCA checks the cleaned listing against the detail and preserves office ambiguity',()=>{
+  const task={name:'Air Ocean Line',source:'WCA'};
+  const east=candidate('east','Alexandria - Air Ocean Line (Alexandria, Head Office)');
+  const west=candidate('west','Cairo - Air Ocean Line (Cairo, Branch Office)');
+  assert.equal(choose(task,[east]).match,east);
+  assert.deepEqual(choose(task,[east,west]),{review:true});
+  assert.equal(verifyProfile(task,east,{actualName:east.name,profile:{}}),true);
+  assert.equal(verifyProfile(task,east,{actualName:'Air Ocean Line Holdings',profile:{}}),false);
+  assert.deepEqual(choose(task,[candidate('other','Red - Air Ocean Line (Cairo, Head Office)')]),{});
+  const shortEast={...east,name:'Alexandria - Air Ocean Line (Head Office)'};
+  const shortWest={...west,name:'Cairo - Air Ocean Line (Branch Office)'};
+  assert.equal(choose(task,[shortEast]).match,shortEast);
+  assert.deepEqual(choose(task,[shortEast,shortWest]),{review:true});
+  assert.equal(verifyProfile(task,shortEast,{actualName:'Red - Air Ocean Line',profile:{}}),false);
+});
+
+test('WCA ignores unrelated detail hosts and Chrome grants access to the supported networks', async()=>{
+  const {readFileSync}=await import('node:fs');
+  const manifest=JSON.parse(readFileSync(new URL('../extension/manifest.json',import.meta.url),'utf8'));
+  assert.deepEqual(manifest.host_permissions.sort(),['jctrans.com',...WCA_SITES].map(site=>`https://*.${site}/*`).sort());
+  const url=new URL(searchUrl('WCA'));
+  const lookalike=candidate('https://www.globalaffinityalliance.com.example.org/directory/members/98369','Blue Line Egypt');
+  const result=withPage(fixtureDirectory('WCA',[lookalike]),url,()=>listPage('WCA',WCA_SITES));
+  assert.equal(result.external,1);
+  assert.deepEqual(result.result,[]);
+});
 
 test('fuzzy candidates require exact evidence from the detail page',()=>{
   const name='Meredian Freight Logistics';

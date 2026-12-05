@@ -37,6 +37,8 @@ CREATE TABLE IF NOT EXISTS queue_settings(id INTEGER PRIMARY KEY CHECK(id=1), co
 INSERT OR IGNORE INTO queue_settings VALUES(1,1);
 CREATE TABLE IF NOT EXISTS lookup_protection(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),threshold INTEGER NOT NULL CHECK(threshold BETWEEN 1 AND 999));
 INSERT OR IGNORE INTO lookup_protection VALUES(1,1,3);
+CREATE TABLE IF NOT EXISTS background_run(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL CHECK(enabled IN (0,1)));
+INSERT OR IGNORE INTO background_run VALUES(1,0);
 CREATE TABLE IF NOT EXISTS regeneration_queue(seq INTEGER PRIMARY KEY, job INTEGER NOT NULL REFERENCES jobs(id), company INTEGER NOT NULL REFERENCES companies(id), UNIQUE(job,company));
 "#).map_err(err)?;
     for (name, definition) in [
@@ -48,6 +50,8 @@ CREATE TABLE IF NOT EXISTS regeneration_queue(seq INTEGER PRIMARY KEY, job INTEG
         ("run_mode", "TEXT NOT NULL DEFAULT ''"),
         ("run_total", "INTEGER NOT NULL DEFAULT 0"),
         ("run_failures", "INTEGER NOT NULL DEFAULT 0"),
+        ("run_source", "TEXT NOT NULL DEFAULT 'all'"),
+        ("run_regenerate", "INTEGER"),
     ] {
         let tx = c
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -81,6 +85,17 @@ CREATE TABLE IF NOT EXISTS regeneration_queue(seq INTEGER PRIMARY KEY, job INTEG
         )
         .map_err(err)?;
     }
+    let has_deferred: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('run_items') WHERE name='deferred')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(err)?;
+    if !has_deferred {
+        tx.execute_batch("ALTER TABLE run_items ADD COLUMN deferred INTEGER NOT NULL DEFAULT 0;")
+            .map_err(err)?;
+    }
     let has_work_order: bool = tx
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM pragma_table_info('companies') WHERE name='work_order')",
@@ -103,6 +118,15 @@ CREATE TABLE IF NOT EXISTS regeneration_queue(seq INTEGER PRIMARY KEY, job INTEG
         tx.execute_batch("ALTER TABLE companies ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0;")
             .map_err(err)?;
     }
+    tx.execute_batch(
+        "CREATE VIEW IF NOT EXISTS active_run_work AS
+        SELECT c.id,c.job,c.status,c.revision,c.lease,c.work_order,i.position
+        FROM companies c JOIN run_items i ON i.job=c.job AND i.company=c.id
+        JOIN jobs j ON j.id=c.job
+        WHERE j.status='queue_running' AND j.remaining>0 AND NOT c.skipped
+          AND NOT i.finished AND NOT i.deferred AND c.status IN ('searching','generating');",
+    )
+    .map_err(err)?;
     rounds::initialize(&tx)?;
     tx.commit().map_err(err)?;
     Ok(())
@@ -146,6 +170,30 @@ pub fn set_lookup_protection(enabled: bool, threshold: u32) -> Result<()> {
     tx.commit().map_err(err)
 }
 
+pub fn background_run_enabled() -> Result<bool> {
+    open()?
+        .query_row("SELECT enabled FROM background_run WHERE id=1", [], |r| {
+            r.get(0)
+        })
+        .map_err(err)
+}
+pub fn set_background_run(enabled: bool) -> Result<()> {
+    open()?
+        .execute("UPDATE background_run SET enabled=? WHERE id=1", [enabled])
+        .map_err(err)?;
+    Ok(())
+}
+pub fn background_run_required() -> Result<bool> {
+    open()?
+        .query_row(
+            "SELECT enabled AND EXISTS(SELECT 1 FROM jobs WHERE status='queue_running' AND remaining>0)
+             FROM background_run WHERE id=1",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(err)
+}
+
 pub const MAX_CONCURRENCY: usize = 5;
 pub fn concurrency() -> Result<usize> {
     open()?
@@ -169,14 +217,39 @@ pub fn set_concurrency(value: usize) -> Result<()> {
     Ok(())
 }
 pub fn recover() -> Result<()> {
-    suspend("程序已重启；已保存的结果保留，点击继续处理可恢复。")
+    suspend("程序已重启。可以继续上次运行。")?;
+    let mut c = open()?;
+    let tx = c
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(err)?;
+    repair_filtered_runs(&tx)?;
+    tx.commit().map_err(err)
+}
+
+// The old Chrome host could finish a deferred item and decrement the active queue.
+// Restore those items and reconcile counters without changing saved drafts or history.
+fn repair_filtered_runs(c: &Connection) -> Result<()> {
+    c.execute_batch("UPDATE jobs SET
+        remaining=(SELECT count(*) FROM run_items i WHERE i.job=jobs.id AND NOT i.finished AND NOT i.deferred),
+        run_total=(SELECT count(*) FROM run_items i WHERE i.job=jobs.id AND NOT i.deferred),
+        trial_total=CASE WHEN run_mode='trial' THEN (SELECT count(*) FROM run_items i WHERE i.job=jobs.id AND NOT i.deferred) ELSE 0 END,
+        run_failures=max(0,run_failures-(SELECT count(*) FROM run_items i WHERE i.job=jobs.id AND i.finished AND i.deferred)),
+        status=CASE WHEN status='stopped' THEN 'stopped' ELSE 'paused' END,
+        run_note='已修复旧版查找进程造成的队列计数偏差。可继续上次运行。'
+        WHERE EXISTS(SELECT 1 FROM run_items i WHERE i.job=jobs.id AND i.finished AND i.deferred);
+        UPDATE companies SET
+          status=CASE WHEN body<>'' AND subject<>'' THEN 'done' WHEN profile IS NOT NULL THEN 'ready' ELSE 'pending' END,
+          stage=0,lease=0,revision=revision+1,note=''
+        WHERE EXISTS(SELECT 1 FROM run_items i WHERE i.job=companies.job AND i.company=companies.id AND i.finished AND i.deferred);
+        UPDATE run_items SET finished=0,prepared=0 WHERE finished AND deferred;")
+        .map_err(err)
 }
 pub fn suspend(note: &str) -> Result<()> {
     let mut c = open()?;
     let tx = c
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(err)?;
-    tx.execute("UPDATE jobs SET status='paused',run_note=? WHERE status IN ('running','scoped_running','queued_running','guarded_running','rounds_running')",[note]).map_err(err)?;
+    tx.execute("UPDATE jobs SET status='paused',run_note=? WHERE status IN ('running','scoped_running','queued_running','guarded_running','rounds_running','queue_running')",[note]).map_err(err)?;
     tx.execute("UPDATE companies SET status=CASE WHEN profile IS NULL THEN 'pending' ELSE 'ready' END,lease=0,revision=revision+1 WHERE status IN ('searching','generating')",[]).map_err(err)?;
     tx.commit().map_err(err)
 }
@@ -355,17 +428,23 @@ fn imported_draft(drafts: &BTreeSet<(String, String)>) -> (&'static str, &'stati
     }
 }
 
-const JOBS: &str = "SELECT j.id,j.name,j.sheet,CASE j.status WHEN 'rounds_running' THEN 'running' ELSE j.status END,COUNT(c.id),COALESCE(SUM(c.row_count),0),
-    SUM(NOT c.skipped AND c.body<>'' AND c.subject<>''),SUM(NOT c.skipped AND c.status='missing'),SUM(NOT c.skipped AND c.status='review'),SUM(c.status IN ('searching','generating') AND c.lease>unixepoch()),
-    j.created,CASE WHEN j.remaining>0 AND j.run_mode<>'' THEN COALESCE((SELECT i.position FROM run_items i WHERE i.job=j.id AND NOT i.finished ORDER BY CASE WHEN i.queue_order>0 THEN i.queue_order ELSE i.position END LIMIT 1),0)
+const JOBS: &str = "SELECT j.id,j.name,j.sheet,CASE WHEN j.status IN ('queue_running','rounds_running') THEN 'running' ELSE j.status END,COUNT(c.id),COALESCE(SUM(c.row_count),0),
+    SUM(NOT c.skipped AND c.body<>'' AND c.subject<>''),SUM(NOT c.skipped AND c.status='missing'),SUM(NOT c.skipped AND c.status='review'),(SELECT count(*) FROM active_run_work w WHERE w.job=j.id AND w.lease>unixepoch()),
+    j.created,CASE WHEN j.remaining>0 AND j.run_mode<>'' THEN COALESCE((SELECT i.position FROM run_items i WHERE i.job=j.id AND NOT i.finished AND NOT i.deferred ORDER BY CASE WHEN i.queue_order>0 THEN i.queue_order ELSE i.position END LIMIT 1),0)
     ELSE COALESCE((SELECT x.first_row FROM companies x WHERE x.job=j.id AND NOT x.skipped AND x.status IN ('pending','searching','ready','generating') ORDER BY x.first_row LIMIT 1),0) END,
     j.trial_total,CASE WHEN j.trial_total>0 THEN max(j.trial_total-j.remaining,0) ELSE 0 END,j.run_note,
     j.start_row,j.run_mode,j.run_total,max(j.run_total-j.remaining,0),j.run_failures,
     CASE WHEN j.first_data_row>0 THEN j.first_data_row ELSE MIN(c.first_row) END,
     COALESCE((SELECT max(row_no) FROM rows WHERE job=j.id),0),
-    COALESCE((SELECT (NOT i.prepared AND x.profile IS NULL) OR (i.prepared AND x.status IN ('pending','searching')) FROM run_items i JOIN companies x ON x.id=i.company WHERE i.job=j.id AND NOT i.finished ORDER BY CASE WHEN i.queue_order>0 THEN i.queue_order ELSE i.position END LIMIT 1),0),
+    COALESCE((SELECT (NOT i.prepared AND x.profile IS NULL) OR (i.prepared AND x.status IN ('pending','searching')) FROM run_items i JOIN companies x ON x.id=i.company WHERE i.job=j.id AND NOT i.finished AND NOT i.deferred ORDER BY CASE WHEN i.queue_order>0 THEN i.queue_order ELSE i.position END LIMIT 1),0),
     (SELECT count(*) FROM regeneration_queue q WHERE q.job=j.id),
-    SUM(c.status='searching' AND c.lease>unixepoch()),SUM(c.status='generating' AND c.lease>unixepoch()),SUM(c.skipped)
+    (SELECT count(*) FROM active_run_work w WHERE w.job=j.id AND w.status='searching' AND w.lease>unixepoch()),
+    (SELECT count(*) FROM active_run_work w WHERE w.job=j.id AND w.status='generating' AND w.lease>unixepoch()),SUM(c.skipped),
+    j.run_source,COALESCE(j.run_regenerate,j.run_mode IN ('scoped_regen','all','failed','single','selected')),
+    (SELECT count(*) FROM run_items i WHERE i.job=j.id AND NOT i.finished AND i.deferred),
+    (SELECT min(w.position) FROM active_run_work w WHERE w.job=j.id AND w.status='searching' AND w.lease>unixepoch()),
+    (SELECT GROUP_CONCAT(position,'、') FROM (SELECT w.position FROM active_run_work w
+        WHERE w.job=j.id AND w.status='generating' AND w.lease>unixepoch() ORDER BY w.position))
     FROM jobs j JOIN companies c ON c.job=j.id";
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -397,6 +476,11 @@ pub struct Job {
     searching: usize,
     generating: usize,
     skipped: usize,
+    run_source: String,
+    run_regenerate: bool,
+    run_deferred: usize,
+    searching_row: Option<usize>,
+    generating_rows: Option<String>,
 }
 fn job(r: &rusqlite::Row<'_>) -> rusqlite::Result<Job> {
     Ok(Job {
@@ -427,6 +511,11 @@ fn job(r: &rusqlite::Row<'_>) -> rusqlite::Result<Job> {
         searching: r.get(24)?,
         generating: r.get(25)?,
         skipped: r.get(26)?,
+        run_source: r.get(27)?,
+        run_regenerate: r.get(28)?,
+        run_deferred: r.get(29)?,
+        searching_row: r.get(30)?,
+        generating_rows: r.get(31)?,
     })
 }
 pub fn jobs() -> Result<Vec<Job>> {
@@ -460,7 +549,7 @@ impl Profile {
         let host = u.host_str().unwrap_or("");
         let providers: &[&str] = match platform {
             "JC" => &["jctrans.com"],
-            "WCA" => &["wcaworld.com", "elitegln.com"],
+            "WCA" => &["wcaworld.com", "elitegln.com", "globalaffinityalliance.com"],
             _ => return Err("来源须为 JC 或 WCA".into()),
         };
         if self.source != platform
@@ -611,9 +700,9 @@ pub fn processing_location(id: i64, page_size: usize) -> Result<Option<Processin
     open()?
         .query_row(
             "WITH latest AS (
-                SELECT id,first_row FROM companies
-                WHERE job=?1 AND NOT skipped AND status IN ('searching','generating') AND lease>unixepoch()
-                ORDER BY work_order DESC,id DESC LIMIT 1
+                SELECT c.id,c.first_row FROM active_run_work w JOIN companies c ON c.id=w.id
+                WHERE w.job=?1 AND w.lease>unixepoch()
+                ORDER BY w.work_order DESC,c.id DESC LIMIT 1
              )
              SELECT id, (SELECT count(*) FROM companies
                          WHERE job=?1 AND (first_row,id)<(latest.first_row,latest.id))
@@ -631,7 +720,11 @@ pub fn processing_location(id: i64, page_size: usize) -> Result<Option<Processin
         .map_err(err)
 }
 
-const COMPANY_FIELDS: &str = "id,name,first_row,row_count,sources,status,body,subject,note,profile,
+const COMPANY_FIELDS: &str = "id,name,first_row,row_count,sources,
+    CASE WHEN status IN ('searching','generating') AND NOT EXISTS(
+         SELECT 1 FROM active_run_work w WHERE w.id=companies.id AND w.lease>unixepoch())
+         THEN CASE WHEN profile IS NULL THEN 'pending' ELSE 'ready' END ELSE status END,
+    body,subject,note,profile,
     (EXISTS(SELECT 1 FROM regeneration_queue q WHERE q.job=companies.job AND q.company=companies.id) OR EXISTS(SELECT 1 FROM run_items i JOIN jobs j ON j.id=i.job WHERE i.job=companies.job AND i.company=companies.id AND NOT i.finished AND j.run_mode IN ('selected','single'))),
     EXISTS(SELECT 1 FROM company_drafts d JOIN writing_settings w ON w.job=d.job WHERE d.job=companies.job AND d.company=companies.id AND d.round=w.current_round AND d.status='failed'),
     (SELECT max(d.round) FROM company_drafts d JOIN writing_settings w ON w.job=d.job WHERE d.job=companies.job AND d.company=companies.id AND d.round<w.current_round AND d.body<>'' AND d.subject<>''),skipped";
@@ -666,26 +759,34 @@ pub fn company_detail(job: i64, company: i64) -> Result<Company> {
 }
 fn refresh(c: &Connection, id: i64) -> Result<()> {
     // A trial is a hard stop, even if the user queued regeneration during the trial.
-    if c.query_row("SELECT status='rounds_running' AND remaining=0 AND run_mode NOT IN ('','trial','failed') FROM jobs WHERE id=?",[id],|r|r.get::<_,bool>(0)).map_err(err)? && start_regeneration_queue(c,id)? {
+    let deferred = has_deferred(c, id)?;
+    if deferred && c.execute(
+        "UPDATE jobs SET status='paused',run_note='本次筛选已处理完。可再次筛选上次剩余队列，处理暂未纳入的公司。'
+         WHERE id=? AND remaining=0 AND status='queue_running'",
+        [id],
+    ).map_err(err)? > 0 {
         return Ok(());
     }
-    c.execute("UPDATE jobs SET status=CASE WHEN EXISTS(SELECT 1 FROM companies WHERE job=?1 AND NOT skipped AND status='review') THEN 'review' ELSE 'done' END WHERE id=?1 AND NOT (run_mode<>'' AND remaining>0) AND NOT EXISTS(SELECT 1 FROM companies WHERE job=?1 AND NOT skipped AND status IN ('pending','searching','ready','generating'))",[id]).map_err(err)?;
-    c.execute("UPDATE jobs SET status=CASE WHEN status='rounds_running' THEN 'paused' ELSE status END, run_note=CASE run_mode
-       WHEN 'trial' THEN CASE WHEN status='rounds_running' THEN '本轮试跑已完成；点击继续处理可处理剩余公司。' ELSE '本轮试跑已完成。' END
+    if !deferred && c.query_row("SELECT status='queue_running' AND remaining=0 AND run_source='all' AND run_mode NOT IN ('','trial','failed') FROM jobs WHERE id=?",[id],|r|r.get::<_,bool>(0)).map_err(err)? && start_regeneration_queue(c,id)? {
+        return Ok(());
+    }
+    c.execute("UPDATE jobs SET status=CASE WHEN EXISTS(SELECT 1 FROM companies WHERE job=?1 AND NOT skipped AND status='review') THEN 'review' ELSE 'done' END WHERE id=?1 AND NOT (run_mode<>'' AND remaining>0) AND NOT ?2 AND NOT EXISTS(SELECT 1 FROM companies WHERE job=?1 AND NOT skipped AND status IN ('pending','searching','ready','generating'))",params![id,deferred]).map_err(err)?;
+    c.execute("UPDATE jobs SET status=CASE WHEN status='queue_running' THEN 'paused' ELSE status END, run_note=CASE run_mode
+       WHEN 'trial' THEN CASE WHEN status='queue_running' THEN '本轮试跑已完成。选择开始位置后可处理剩余公司。' ELSE '本轮试跑已完成。' END
        WHEN 'all' THEN '整表重新生成已完成。'
        WHEN 'scoped_regen' THEN '指定范围内的重新生成已完成。'
        WHEN 'failed' THEN '本轮失败项已重跑。'
        WHEN 'single' THEN '单家公司重新生成已完成。'
        WHEN 'selected' THEN '选中公司的重新生成已完成。'
        WHEN 'review_continue' THEN '待复核重跑及后续处理已完成。仍未生成的公司请查看原因。'
-       ELSE CASE WHEN status='rounds_running' THEN '本轮范围已处理；可调整起始行，处理其他公司。' ELSE '本轮处理已完成。' END END
-       WHERE id=? AND run_mode<>'' AND run_total>0 AND remaining=0 AND (status='rounds_running' OR run_note='')",[id]).map_err(err)?;
+       ELSE CASE WHEN status='queue_running' THEN '本轮范围已处理；可调整起始行，处理其他公司。' ELSE '本轮处理已完成。' END END
+       WHERE id=? AND run_mode<>'' AND run_total>0 AND remaining=0 AND (status='queue_running' OR run_note='')",[id]).map_err(err)?;
     Ok(())
 }
 fn complete(c: &Connection, job: i64, company: i64, failure: bool) -> Result<()> {
     let changed = c
         .execute(
-            "UPDATE run_items SET finished=1 WHERE job=? AND company=? AND NOT finished",
+            "UPDATE run_items SET finished=1 WHERE job=? AND company=? AND NOT finished AND NOT deferred",
             params![job, company],
         )
         .map_err(err)?;
@@ -699,27 +800,53 @@ fn complete(c: &Connection, job: i64, company: i64, failure: bool) -> Result<()>
     }
     Ok(())
 }
-pub fn pause(id: i64) -> Result<()> {
-    open()?
-        .execute(
-            "UPDATE jobs SET status='paused',run_note='已手动暂停。已开始的公司可以完成并保存，再继续可恢复。' WHERE id=? AND status='rounds_running'",
-            [id],
-        )
-        .map_err(err)?;
+fn cancel_attempts(c: &Connection, id: i64) -> Result<()> {
+    c.execute(
+        "UPDATE companies SET status=CASE WHEN profile IS NULL THEN 'pending' ELSE 'ready' END,
+        lease=0,revision=revision+1 WHERE job=? AND status IN ('searching','generating')",
+        [id],
+    )
+    .map_err(err)?;
     Ok(())
 }
-pub fn stop(id: i64) -> Result<()> {
+
+fn interrupt_run(c: &Connection, id: i64, status: &str, note: &str) -> Result<()> {
+    let changed = c
+        .execute(
+            "UPDATE jobs SET status=?2,run_note=?3 WHERE id=?1 AND
+         (status='queue_running' OR (?2='stopped' AND status='paused'))",
+            params![id, status, note],
+        )
+        .map_err(err)?;
+    if changed > 0 {
+        cancel_attempts(c, id)?;
+    }
+    Ok(())
+}
+
+fn interrupt(id: i64, status: &str, note: &str) -> Result<()> {
     let mut c = open()?;
     let tx = c
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(err)?;
-    tx.execute(
-        "UPDATE jobs SET status='stopped',run_note='已结束运行。已生成的正文和标题保留，点击继续处理可处理剩余公司。' WHERE id=? AND status IN ('rounds_running','paused')",
-        [id],
-    )
-    .map_err(err)?;
-    tx.execute("UPDATE companies SET status=CASE WHEN profile IS NULL THEN 'pending' ELSE 'ready' END,lease=0,revision=revision+1 WHERE job=? AND status IN ('searching','generating') AND EXISTS(SELECT 1 FROM jobs j WHERE j.id=companies.job AND j.status='stopped')",[id]).map_err(err)?;
+    interrupt_run(&tx, id, status, note)?;
     tx.commit().map_err(err)
+}
+
+pub fn pause(id: i64) -> Result<()> {
+    interrupt(
+        id,
+        "paused",
+        "已暂停。未完成的查找和生成会在继续运行后恢复。",
+    )
+}
+
+pub fn stop(id: i64) -> Result<()> {
+    interrupt(
+        id,
+        "stopped",
+        "已结束运行。可以继续上次运行或选择新的开始位置。",
+    )
 }
 pub fn retry_lookups(id: i64) -> Result<usize> {
     let mut c = open()?;
@@ -731,7 +858,7 @@ pub fn retry_lookups(id: i64) -> Result<usize> {
         .map_err(err)?;
     if matches!(
         running.as_str(),
-        "running" | "scoped_running" | "queued_running" | "rounds_running"
+        "running" | "scoped_running" | "queued_running" | "queue_running"
     ) {
         return Err("请先暂停或结束运行".into());
     }
@@ -751,18 +878,24 @@ fn clear_run(c: &Connection, id: i64) -> Result<()> {
     c.execute("UPDATE companies SET status='done',lease=0,revision=revision+1 WHERE job=?1 AND body<>'' AND subject<>'' AND id IN (SELECT company FROM run_items WHERE job=?1 AND prepared AND NOT finished)",[id]).map_err(err)?;
     c.execute("DELETE FROM run_items WHERE job=?", [id])
         .map_err(err)?;
-    c.execute("UPDATE jobs SET run_mode='',remaining=0,run_total=0,run_failures=0,trial_total=0,run_note='' WHERE id=?",[id]).map_err(err)?;
+    c.execute("UPDATE jobs SET run_mode='',remaining=0,run_total=0,run_failures=0,trial_total=0,run_note='',run_source='all',run_regenerate=NULL WHERE id=?",[id]).map_err(err)?;
     Ok(())
 }
 // Older native hosts do not save per-round history. A Chrome port that
 // has not reconnected must not claim items from this queue.
 fn activate(c: &Connection, id: i64) -> Result<()> {
     rounds::freeze(c, id)?;
-    c.execute("UPDATE jobs SET status='paused',run_note='已切换到另一个任务。' WHERE status IN ('running','scoped_running','queued_running','rounds_running') AND id<>?", [id]).map_err(err)?;
+    c.execute(
+        "UPDATE companies SET status=CASE WHEN profile IS NULL THEN 'pending' ELSE 'ready' END,
+        lease=0,revision=revision+1 WHERE job<>? AND status IN ('searching','generating')",
+        [id],
+    )
+    .map_err(err)?;
+    c.execute("UPDATE jobs SET status='paused',run_note='已切换到另一个任务。' WHERE status IN ('running','scoped_running','queued_running','queue_running') AND id<>?", [id]).map_err(err)?;
     c.execute("DELETE FROM lookup_health WHERE job=?", [id])
         .map_err(err)?;
     c.execute(
-        "UPDATE jobs SET status='rounds_running',run_note='' WHERE id=?",
+        "UPDATE jobs SET status='queue_running',run_note='' WHERE id=?",
         [id],
     )
     .map_err(err)?;
@@ -777,67 +910,181 @@ fn can_replace(c: &Connection, id: i64) -> Result<()> {
     Ok(())
 }
 #[cfg(test)]
-pub fn run(id: i64, limit: usize, start_row: Option<usize>) -> Result<()> {
-    run_scope(id, limit, start_row, None)
+fn run(id: i64, limit: usize, start_row: Option<usize>) -> Result<()> {
+    run_scope(
+        id,
+        limit,
+        start_row.unwrap_or_default(),
+        false,
+        true,
+        RunSource::All,
+    )
+}
+
+fn pending_run(c: &Connection, id: i64) -> Result<bool> {
+    let (status, pending): (String, bool) = c
+        .query_row(
+            "SELECT status,run_mode<>'' AND remaining>0 FROM jobs WHERE id=?",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(err)?;
+    if matches!(
+        status.as_str(),
+        "running" | "scoped_running" | "queued_running" | "queue_running"
+    ) {
+        return Err("任务正在运行，无需重复点击。".into());
+    }
+    Ok(pending)
+}
+
+pub fn resume_run(id: i64) -> Result<()> {
+    let mut c = open()?;
+    let tx = c
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(err)?;
+    if !pending_run(&tx, id)? {
+        return Err("上次运行已无剩余公司，请选择新的开始位置。".into());
+    }
+    activate(&tx, id)?;
+    tx.commit().map_err(err)
+}
+
+#[derive(Clone, Copy, Deserialize)]
+pub enum RunSource {
+    #[serde(rename = "all")]
+    All,
+    JC,
+    WCA,
+}
+impl RunSource {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::JC => "JC",
+            Self::WCA => "WCA",
+        }
+    }
+}
+
+fn has_deferred(c: &Connection, id: i64) -> Result<bool> {
+    c.query_row(
+        "SELECT EXISTS(SELECT 1 FROM run_items WHERE job=? AND NOT finished AND deferred)",
+        [id],
+        |r| r.get(0),
+    )
+    .map_err(err)
+}
+
+pub fn filter_remaining(id: i64, source: RunSource, regenerate: bool) -> Result<()> {
+    let mut c = open()?;
+    let tx = c
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(err)?;
+    if !pending_run(&tx, id)? && !has_deferred(&tx, id)? {
+        return Err("上次运行已无剩余公司，请选择新的开始位置。".into());
+    }
+    can_replace(&tx, id)?;
+    let source = source.as_str();
+    let old_source: String = tx
+        .query_row("SELECT run_source FROM jobs WHERE id=?", [id], |r| r.get(0))
+        .map_err(err)?;
+    // Keep completed work and the original order of companies left out by this filter.
+    tx.execute(
+        "UPDATE run_items AS i SET
+           deferred=NOT (NOT c.skipped
+             AND (:source='all' OR instr(','||c.sources||',', ','||:source||',')>0)
+             AND (:regenerate OR c.body='' OR c.subject='')),
+           prepared=CASE WHEN (:source_changed AND c.profile IS NULL)
+             OR (:regenerate AND c.body<>'' AND c.subject<>'' AND c.status='done')
+             THEN 0 ELSE i.prepared END
+         FROM companies c WHERE i.job=:job AND i.company=c.id AND NOT i.finished",
+        rusqlite::named_params! {
+            ":job": id, ":source": source, ":regenerate": regenerate,
+            ":source_changed": old_source != source,
+        },
+    )
+    .map_err(err)?;
+    let (finished, remaining): (usize, usize) = tx.query_row(
+        "SELECT COUNT(*) FILTER (WHERE finished), COUNT(*) FILTER (WHERE NOT finished AND NOT deferred)
+         FROM run_items WHERE job=?",
+        [id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    ).map_err(err)?;
+    if remaining == 0 {
+        return Err("剩余队列中没有符合来源和稿件筛选的公司，请调整筛选条件。".into());
+    }
+    tx.execute(
+        "UPDATE jobs SET run_source=?2,run_regenerate=?3,remaining=?4,run_total=?5,
+         trial_total=CASE WHEN run_mode='trial' THEN ?5 ELSE 0 END WHERE id=?1",
+        params![id, source, regenerate, remaining, finished + remaining],
+    )
+    .map_err(err)?;
+    activate(&tx, id)?;
+    tx.commit().map_err(err)
 }
 
 pub fn run_scope(
     id: i64,
     limit: usize,
-    start_row: Option<usize>,
-    regenerate_existing: Option<bool>,
+    scope: usize,
+    regenerate: bool,
+    replace_pending: bool,
+    source: RunSource,
 ) -> Result<()> {
     let mut c = open()?;
     let tx = c
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(err)?;
-    let (status, mode, remaining, saved, first, last): (String,String,i64,usize,usize,usize) = tx.query_row(
-        "SELECT status,run_mode,remaining,start_row, CASE WHEN first_data_row>0 THEN first_data_row ELSE (SELECT min(row_no) FROM rows WHERE job=?1) END, (SELECT max(row_no) FROM rows WHERE job=?1) FROM jobs WHERE id=?1",[id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?))).map_err(err)?;
-    if matches!(
-        status.as_str(),
-        "running" | "scoped_running" | "queued_running" | "rounds_running"
-    ) {
-        return Err("任务正在运行，无需重复点击。".into());
+    if (pending_run(&tx, id)? || has_deferred(&tx, id)?) && !replace_pending {
+        return Err("还有未完成的运行，请确认后再切换范围。".into());
     }
-    let was_regenerating = mode == "scoped_regen";
-    let resume = regenerate_existing.is_none_or(|enabled| enabled == was_regenerating);
-    if !mode.is_empty() && remaining > 0 && start_row.is_none() && limit == 0 && resume {
-        activate(&tx, id)?;
-        return tx.commit().map_err(err);
-    }
-    let regenerate = regenerate_existing.unwrap_or(false);
     if regenerate && limit != 0 {
         return Err("要重新生成已有稿件，请选择完整处理范围。".into());
     }
-    let scope = start_row.unwrap_or(saved);
+    let (first, last): (usize, usize) = tx
+        .query_row(
+            "SELECT CASE WHEN first_data_row>0 THEN first_data_row ELSE (SELECT min(row_no) FROM rows WHERE job=?1) END,
+                    (SELECT max(row_no) FROM rows WHERE job=?1) FROM jobs WHERE id=?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(err)?;
     if scope != 0 && !(first..=last).contains(&scope) {
-        return Err(format!(
-            "请输入 Excel 数据行号（第 {first} 至 {last} 行），或留空处理全部范围。"
-        ));
+        return Err(format!("请输入 Excel 第 {first} 至 {last} 行之间的行号。"));
     }
     can_replace(&tx, id)?;
     clear_run(&tx, id)?;
+    // A full run from a new range retries unfinished drafts in row order.
+    // Unprepared failures restart lookup at the first source when claimed.
+    let retry_failed = limit == 0;
     let total = tx
         .execute(
             "INSERT INTO run_items(job,company,position,prepared)
-      SELECT c.job,c.id,min(r.row_no),NOT (?4 OR c.status='review')
-      FROM rows r JOIN companies c ON c.id=r.company
-      WHERE r.job=?1 AND r.row_no>=?2 AND NOT c.skipped
-      AND (?4 OR ((c.body='' OR c.subject='') AND
-          (c.status IN ('pending','ready') OR (c.status='review' AND c.profile IS NOT NULL))))
-      GROUP BY c.id ORDER BY min(r.row_no) LIMIT ?3",
-            params![
-                id,
-                scope,
-                if limit == 0 {
-                    -1_i64
-                } else {
-                    limit.min(100_000) as i64
-                },
-                regenerate
-            ],
+             SELECT c.job,c.id,min(r.row_no),NOT (:regenerate OR c.status IN ('missing','review'))
+             FROM rows r JOIN companies c ON c.id=r.company
+             WHERE r.job=:job AND r.row_no>=:scope AND NOT c.skipped
+               AND (:source='all' OR instr(','||c.sources||',', ','||:source||',')>0)
+               AND (:regenerate OR ((c.body='' OR c.subject='') AND (
+                    c.status IN ('pending','ready')
+                    OR (c.status='review' AND c.profile IS NOT NULL)
+                    OR (:retry_failed AND (c.status='missing' OR
+                        (c.status='review' AND c.note NOT LIKE '同公司已有多组不同的开发信%')))
+               )))
+             GROUP BY c.id ORDER BY min(r.row_no) LIMIT :limit",
+            rusqlite::named_params! {
+                ":job": id,
+                ":scope": scope,
+                ":limit": if limit == 0 { -1_i64 } else { limit.min(100_000) as i64 },
+                ":regenerate": regenerate,
+                ":retry_failed": retry_failed,
+                ":source": source.as_str(),
+            },
         )
         .map_err(err)?;
+    if total == 0 {
+        return Err("所选范围没有符合条件的公司，请调整开始位置、来源或已有稿件选项。".into());
+    }
     let mode = if regenerate {
         "scoped_regen"
     } else if limit > 0 {
@@ -846,23 +1093,20 @@ pub fn run_scope(
         "normal"
     };
     tx.execute(
-        "UPDATE jobs SET start_row=?,run_mode=?,remaining=?,run_total=?,trial_total=? WHERE id=?",
+        "UPDATE jobs SET start_row=?,run_mode=?,remaining=?,run_total=?,trial_total=?,run_source=?,run_regenerate=? WHERE id=?",
         params![
             scope,
             mode,
             total,
             total,
             if limit > 0 { total } else { 0 },
+            source.as_str(),
+            regenerate,
             id
         ],
     )
     .map_err(err)?;
-    if total > 0 {
-        activate(&tx, id)?;
-    } else {
-        tx.execute("UPDATE jobs SET status=CASE WHEN status='ready' THEN 'paused' ELSE status END,run_note='当前范围没有待生成的公司。可调整起始行，或在公司队列中重新查询失败项。' WHERE id=?",[id]).map_err(err)?;
-        refresh(&tx, id)?;
-    }
+    activate(&tx, id)?;
     tx.commit().map_err(err)
 }
 pub fn retry_review_and_continue(id: i64) -> Result<usize> {
@@ -879,7 +1123,7 @@ pub fn retry_review_and_continue(id: i64) -> Result<usize> {
         .map_err(err)?;
     if matches!(
         status.as_str(),
-        "running" | "scoped_running" | "queued_running" | "rounds_running"
+        "running" | "scoped_running" | "queued_running" | "queue_running"
     ) {
         return Err("请先暂停或结束当前运行。".into());
     }
@@ -931,7 +1175,7 @@ pub fn run_round(id: i64, mode: &str, next: Option<rounds::Next>) -> Result<usiz
         .map_err(err)?;
     if matches!(
         status.as_str(),
-        "running" | "scoped_running" | "queued_running" | "rounds_running"
+        "running" | "scoped_running" | "queued_running" | "queue_running"
     ) {
         return Err("请先暂停或结束当前运行。".into());
     }
@@ -1016,14 +1260,15 @@ pub fn enqueue_regeneration(id: i64, companies: &[i64]) -> Result<Enqueued> {
       ORDER BY c.first_row",params![id,selection]).map_err(err)?;
     let active = matches!(
         status.as_str(),
-        "running" | "scoped_running" | "queued_running" | "rounds_running"
+        "running" | "scoped_running" | "queued_running" | "queue_running"
     );
-    let started = if !active && (remaining == 0 || mode.is_empty()) && added > 0 {
-        can_replace(&tx, id)?;
-        start_regeneration_queue(&tx, id)?
-    } else {
-        false
-    };
+    let started =
+        if !active && (remaining == 0 || mode.is_empty()) && !has_deferred(&tx, id)? && added > 0 {
+            can_replace(&tx, id)?;
+            start_regeneration_queue(&tx, id)?
+        } else {
+            false
+        };
     tx.commit().map_err(err)?;
     Ok(Enqueued { added, started })
 }
@@ -1041,7 +1286,7 @@ pub fn run_queued(id: i64) -> Result<()> {
         .map_err(err)?;
     if matches!(
         status.as_str(),
-        "running" | "scoped_running" | "queued_running" | "rounds_running"
+        "running" | "scoped_running" | "queued_running" | "queue_running"
     ) || (!matches!(mode.as_str(), "" | "normal") && remaining > 0)
     {
         return Err("请先完成当前批次，再启动排队的重新生成。".into());
@@ -1079,7 +1324,11 @@ pub fn set_companies_skipped(id: i64, companies: &[i64], skipped: bool) -> Resul
             params![id, selection],
         ).map_err(err)?;
         let removed = tx.execute(
-            "DELETE FROM run_items WHERE job=?1 AND NOT finished AND company IN (SELECT value FROM json_each(?2))",
+            "DELETE FROM run_items WHERE job=?1 AND NOT finished AND NOT deferred AND company IN (SELECT value FROM json_each(?2))",
+            params![id, selection],
+        ).map_err(err)?;
+        tx.execute(
+            "DELETE FROM run_items WHERE job=?1 AND NOT finished AND deferred AND company IN (SELECT value FROM json_each(?2))",
             params![id, selection],
         ).map_err(err)?;
         if removed > 0 {
@@ -1091,7 +1340,7 @@ pub fn set_companies_skipped(id: i64, companies: &[i64], skipped: bool) -> Resul
             .map_err(err)?;
             tx.execute(
                 "UPDATE jobs SET status='paused',run_note='本轮剩余的公司已跳过。'
-                 WHERE id=?1 AND status='rounds_running' AND run_total=0",
+                 WHERE id=?1 AND status='queue_running' AND run_total=0",
                 [id],
             )
             .map_err(err)?;
@@ -1110,7 +1359,7 @@ pub fn set_companies_skipped(id: i64, companies: &[i64], skipped: bool) -> Resul
 
 pub fn retry(id: i64, company: i64) -> Result<()> {
     let c = open()?;
-    let n=c.execute("UPDATE companies SET status=CASE WHEN profile IS NULL THEN 'pending' ELSE 'ready' END,stage=CASE WHEN profile IS NULL THEN 0 ELSE stage END,note='',lease=0,revision=revision+1 WHERE job=? AND id=? AND NOT skipped AND status IN ('review','missing') AND EXISTS(SELECT 1 FROM jobs WHERE jobs.id=companies.job AND status<>'rounds_running')",params![id,company]).map_err(err)?;
+    let n=c.execute("UPDATE companies SET status=CASE WHEN profile IS NULL THEN 'pending' ELSE 'ready' END,stage=CASE WHEN profile IS NULL THEN 0 ELSE stage END,note='',lease=0,revision=revision+1 WHERE job=? AND id=? AND NOT skipped AND status IN ('review','missing') AND EXISTS(SELECT 1 FROM jobs WHERE jobs.id=companies.job AND status<>'queue_running')",params![id,company]).map_err(err)?;
     if n == 0 {
         return Err("请先暂停或结束运行，再重新排队。".into());
     }
@@ -1125,7 +1374,7 @@ pub fn manual(id: i64, company: i64, p: Profile) -> Result<()> {
     let source = p.source.clone();
     let data = serde_json::to_string(&p.validate(&source)?).map_err(err)?;
     let c = open()?;
-    let n=c.execute("UPDATE companies SET profile=?,status='ready',lease=0,revision=revision+1,note='' WHERE job=? AND id=? AND NOT skipped AND status IN ('pending','review','missing','ready') AND instr(sources,?)>0 AND EXISTS(SELECT 1 FROM jobs WHERE jobs.id=companies.job AND status<>'rounds_running')",params![data,id,company,source]).map_err(err)?;
+    let n=c.execute("UPDATE companies SET profile=?,status='ready',lease=0,revision=revision+1,note='' WHERE job=? AND id=? AND NOT skipped AND status IN ('pending','review','missing','ready') AND instr(sources,?)>0 AND EXISTS(SELECT 1 FROM jobs WHERE jobs.id=companies.job AND status<>'queue_running')",params![data,id,company,source]).map_err(err)?;
     if n == 0 {
         return Err("当前公司状态或所选来源不允许录入".into());
     }
@@ -1208,12 +1457,12 @@ pub fn browser_heartbeat(version: &str, connected: bool) -> Result<()> {
 // the same Chrome tabs and login session are shared by the whole installation.
 const WINDOW: &str = "WITH slots AS (SELECT concurrency FROM queue_settings WHERE id=1),
     windowed AS (SELECT i.company,i.prepared,i.position,CASE WHEN i.queue_order>0 THEN i.queue_order ELSE i.position END AS ord
-    FROM jobs j JOIN run_items i ON j.id=i.job WHERE j.status='rounds_running' AND j.remaining>0 AND NOT i.finished
+    FROM jobs j JOIN run_items i ON j.id=i.job WHERE j.status='queue_running' AND j.remaining>0 AND NOT i.finished AND NOT i.deferred
     AND EXISTS(SELECT 1 FROM companies c WHERE c.id=i.company AND NOT c.skipped)
-    AND (j.run_mode<>'review_continue' OR i.queue_order<=1048576 OR NOT EXISTS(SELECT 1 FROM run_items prior WHERE prior.job=j.id AND NOT prior.finished AND prior.queue_order<=1048576))
+    AND (j.run_mode<>'review_continue' OR i.queue_order<=1048576 OR NOT EXISTS(SELECT 1 FROM run_items prior WHERE prior.job=j.id AND NOT prior.finished AND NOT prior.deferred AND prior.queue_order<=1048576))
     ORDER BY ord LIMIT (SELECT concurrency FROM slots)),
-    busy AS (SELECT count(*) AS occupied,COALESCE(SUM(status='searching'),0) AS browsing FROM companies c
-    WHERE c.status IN ('searching','generating') AND c.lease>unixepoch()) ";
+    busy AS (SELECT count(*) AS occupied,COALESCE(SUM(status='searching'),0) AS browsing
+    FROM active_run_work WHERE lease>unixepoch()) ";
 // Both claim paths already hold an immediate transaction. This sequence orders
 // live attempts even when two claims fall in the same clock tick or leases renew.
 const NEXT_WORK_ORDER: &str = "(SELECT COALESCE(MAX(active.work_order),0)+1 FROM companies active
@@ -1225,16 +1474,30 @@ pub fn search() -> Result<Option<Search>> {
     let tx = c
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(err)?;
-    let row=tx.query_row(&format!("{WINDOW} SELECT c.id,c.revision,c.name,c.sources,CASE WHEN h.prepared THEN c.stage ELSE 0 END,c.member_ids,c.websites,c.company_key,j.snapshot,j.sheet,j.column_map FROM windowed h JOIN companies c ON c.id=h.company JOIN jobs j ON j.id=c.job CROSS JOIN busy WHERE occupied<(SELECT concurrency FROM slots) AND browsing=0 AND ((h.prepared AND (c.status='pending' OR (c.status='searching' AND c.lease<=unixepoch()))) OR (NOT h.prepared AND c.profile IS NULL)) ORDER BY h.ord LIMIT 1"),[],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,r.get::<_,usize>(4)?,r.get::<_,String>(5)?,r.get::<_,String>(6)?,r.get::<_,String>(7)?,r.get::<_,String>(8)?,r.get::<_,String>(9)?,r.get::<_,String>(10)?))).optional().map_err(err)?;
-    let Some((id, rev, name, sources, stage, m, w, company_key, snapshot, sheet, columns)) = row
+    let row=tx.query_row(&format!("{WINDOW} SELECT c.id,c.revision,c.name,c.sources,CASE WHEN h.prepared THEN c.stage ELSE 0 END,c.member_ids,c.websites,c.company_key,j.snapshot,j.sheet,j.column_map,j.run_source FROM windowed h JOIN companies c ON c.id=h.company JOIN jobs j ON j.id=c.job CROSS JOIN busy WHERE occupied<(SELECT concurrency FROM slots) AND browsing=0 AND ((h.prepared AND (c.status='pending' OR (c.status='searching' AND c.lease<=unixepoch()))) OR (NOT h.prepared AND c.profile IS NULL)) ORDER BY h.ord LIMIT 1"),[],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,r.get::<_,usize>(4)?,r.get::<_,String>(5)?,r.get::<_,String>(6)?,r.get::<_,String>(7)?,r.get::<_,String>(8)?,r.get::<_,String>(9)?,r.get::<_,String>(10)?,r.get::<_,String>(11)?))).optional().map_err(err)?;
+    let Some((
+        id,
+        rev,
+        name,
+        sources,
+        stage,
+        m,
+        w,
+        company_key,
+        snapshot,
+        sheet,
+        columns,
+        run_source,
+    )) = row
     else {
         return Ok(None);
     };
-    let source = sources
-        .split(',')
-        .nth(stage)
-        .ok_or("来源序号无效")?
-        .to_owned();
+    let source = if run_source == "all" {
+        sources.split(',').nth(stage).ok_or("来源序号无效")?
+    } else {
+        &run_source
+    }
+    .to_owned();
     tx.execute(
         &format!("UPDATE companies SET revision=revision+1,status='searching',lease=unixepoch()+90,
                   work_order={NEXT_WORK_ORDER},stage=?2,note=CASE WHEN EXISTS(SELECT 1 FROM run_items i
@@ -1265,28 +1528,37 @@ pub struct SearchResult {
     profile: Option<Profile>,
 }
 pub fn renew_search(id: i64, revision: i64) -> Result<bool> {
-    open()?.execute("UPDATE companies SET lease=unixepoch()+90 WHERE id=? AND revision=? AND status='searching'",params![id,revision]).map(|n|n>0).map_err(err)
+    open()?.execute("UPDATE companies SET lease=unixepoch()+90 WHERE id=? AND revision=? AND status='searching' AND id IN (SELECT id FROM active_run_work)",params![id,revision]).map(|n|n>0).map_err(err)
 }
 pub fn release_search(id: i64, revision: i64) -> Result<()> {
     open()?.execute("UPDATE companies SET status='pending',lease=0,revision=revision+1 WHERE id=? AND revision=? AND status='searching'",params![id,revision]).map_err(err)?;
     Ok(())
 }
 pub fn renew_generation(id: i64, revision: i64) -> Result<bool> {
-    open()?.execute("UPDATE companies SET lease=unixepoch()+240 WHERE id=? AND revision=? AND status='generating'",params![id,revision]).map(|n|n>0).map_err(err)
+    open()?.execute("UPDATE companies SET lease=unixepoch()+240 WHERE id=? AND revision=? AND status='generating' AND id IN (SELECT id FROM active_run_work)",params![id,revision]).map(|n|n>0).map_err(err)
 }
 pub fn pause_running(note: &str) -> Result<()> {
-    open()?
-        .execute(
-            "UPDATE jobs SET status='paused',run_note=? WHERE status='rounds_running'",
-            [note],
-        )
+    let mut c = open()?;
+    let tx = c
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(err)?;
-    Ok(())
+    let id = tx
+        .query_row(
+            "SELECT id FROM jobs WHERE status='queue_running'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(err)?;
+    if let Some(id) = id {
+        interrupt_run(&tx, id, "paused", note)?;
+    }
+    tx.commit().map_err(err)
 }
 pub fn attempt_active(id: i64, revision: i64, status: &str) -> Result<bool> {
     open()?
         .query_row(
-            "SELECT EXISTS(SELECT 1 FROM companies WHERE id=? AND revision=? AND status=?)",
+            "SELECT EXISTS(SELECT 1 FROM active_run_work WHERE id=? AND revision=? AND status=? AND lease>unixepoch())",
             params![id, revision, status],
             |r| r.get(0),
         )
@@ -1297,12 +1569,29 @@ pub fn found(result: SearchResult) -> Result<()> {
     let t = c
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(err)?;
-    let Some((job,sources,stage,previous))=t.query_row("SELECT job,sources,stage,note FROM companies WHERE id=? AND revision=? AND status='searching'",params![result.id,result.revision],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?,r.get::<_,usize>(2)?,r.get::<_,String>(3)?))).optional().map_err(err)? else{return Ok(());};
-    let source = sources.split(',').nth(stage).ok_or("来源序号无效")?;
+    let Some((job, sources, stage, previous, run_source)) = t.query_row(
+        "SELECT c.job,c.sources,c.stage,c.note,j.run_source FROM companies c JOIN jobs j ON j.id=c.job
+         WHERE c.id=? AND c.revision=? AND c.status='searching' AND c.id IN (SELECT id FROM active_run_work)",
+        params![result.id, result.revision],
+        |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, usize>(2)?, r.get::<_, String>(3)?, r.get::<_, String>(4)?)),
+    ).optional().map_err(err)? else {
+        return Ok(());
+    };
+    let all_sources = run_source == "all";
+    let source = if all_sources {
+        sources.split(',').nth(stage).ok_or("来源序号无效")?
+    } else {
+        &run_source
+    };
     const NEEDS_REVIEW: &str = "需复核：";
-    let unresolved = stage > 0 && previous.starts_with(NEEDS_REVIEW);
+    let had_fallback = all_sources && stage > 0;
+    let unresolved = had_fallback && previous.starts_with(NEEDS_REVIEW);
     let note: String = result.note.chars().take(700).collect();
-    let fallback = sources.split(',').nth(stage + 1);
+    let fallback = if all_sources {
+        sources.split(',').nth(stage + 1)
+    } else {
+        None
+    };
     let mut kind = result.status.as_str();
     let mut site_pause = None;
     if kind == "technical" {
@@ -1330,7 +1619,7 @@ pub fn found(result: SearchResult) -> Result<()> {
         note
     };
     let with_previous = |value: &str| -> String {
-        if stage > 0
+        if had_fallback
             && !previous.is_empty()
             && !previous.ends_with(value)
             && !value.starts_with(NEEDS_REVIEW)
@@ -1420,11 +1709,7 @@ pub fn found(result: SearchResult) -> Result<()> {
         params![status,stage,profile,&note,result.id,result.revision,terminal],
     ).map_err(err)?;
     if pause {
-        t.execute(
-            "UPDATE jobs SET status='paused',run_note=? WHERE id=?",
-            params![format!("网页查询暂停：{note}"), job],
-        )
-        .map_err(err)?;
+        interrupt_run(&t, job, "paused", &format!("网页查询暂停：{note}"))?;
     }
     if terminal {
         complete(&t, job, result.id, true)?;
@@ -1509,21 +1794,17 @@ pub fn finish_generation(
         .map_err(err)?;
     match result {
         Ok(d) => {
-            let n=t.execute("UPDATE companies SET status='done',body=?,subject=?,note='',lease=0 WHERE id=? AND revision=? AND status='generating'",params![d.body,d.subject,g.id,g.rev]).map_err(err)?;
+            let n=t.execute("UPDATE companies SET status='done',body=?,subject=?,note='',lease=0 WHERE id=? AND revision=? AND status='generating' AND id IN (SELECT id FROM active_run_work)",params![d.body,d.subject,g.id,g.rev]).map_err(err)?;
             if n > 0 {
                 complete(&t, g.job, g.id, false)?;
                 refresh(&t, g.job)?;
             }
         }
         Err(e) => {
-            let n=t.execute("UPDATE companies SET status=CASE WHEN ?1 THEN 'ready' WHEN body<>'' AND subject<>'' THEN 'done' ELSE 'review' END,note=CASE WHEN body<>'' AND subject<>'' THEN '已保留原稿。'||?2 ELSE ?2 END,lease=0 WHERE id=?3 AND revision=?4 AND status='generating'",params![e.pause,e.text,g.id,g.rev]).map_err(err)?;
+            let n=t.execute("UPDATE companies SET status=CASE WHEN ?1 THEN 'ready' WHEN body<>'' AND subject<>'' THEN 'done' ELSE 'review' END,note=CASE WHEN body<>'' AND subject<>'' THEN '已保留原稿。'||?2 ELSE ?2 END,lease=0 WHERE id=?3 AND revision=?4 AND status='generating' AND id IN (SELECT id FROM active_run_work)",params![e.pause,e.text,g.id,g.rev]).map_err(err)?;
             if n > 0 {
                 if e.pause {
-                    t.execute(
-                        "UPDATE jobs SET status='paused',run_note=? WHERE id=?",
-                        params![format!("邮件生成暂停：{}", e.text), g.job],
-                    )
-                    .map_err(err)?;
+                    interrupt_run(&t, g.job, "paused", &format!("邮件生成暂停：{}", e.text))?;
                 } else {
                     complete(&t, g.job, g.id, true)?;
                 }
@@ -1598,6 +1879,21 @@ pub fn export_round(id: i64, path: &Path, round: Option<i64>) -> Result<()> {
 mod tests {
     use super::*;
     use std::io::Read;
+    #[test]
+    fn accepts_wca_affiliate_profile_urls() {
+        let mut profile = Profile {
+            source: "WCA".into(),
+            url: "https://www.globalaffinityalliance.com/directory/members/98369".into(),
+            name: "Blue Line Egypt For Logistics Services & Trading".into(),
+            country: "Egypt".into(),
+            description: String::new(),
+            services: String::new(),
+            notice: String::new(),
+        };
+        assert!(profile.clone().validate("WCA").is_ok());
+        profile.url = "https://globalaffinityalliance.com.example.org/directory/members/98369".into();
+        assert!(profile.validate("WCA").is_err());
+    }
     #[test]
     fn client_workbook_round_trip_and_restart() {
         let Some(sample) = std::env::var_os("CHIMON_TEST_XLSX") else {
@@ -1918,7 +2214,7 @@ mod tests {
         assert_eq!((paused.status.as_str(), paused.trial_done), ("paused", 1));
         assert!(paused.run_note.contains("请登录 Chrome"));
         assert!(search().unwrap().is_none());
-        run(id, 0, None).unwrap();
+        resume_run(id).unwrap();
         let resumed = search().unwrap().unwrap();
         assert_eq!(resumed.id, next.id);
         assert!(detail(id, 0, "", "", 25).unwrap().job.run_note.is_empty());
@@ -2003,7 +2299,7 @@ mod tests {
         let first = detail_before_run.companies[0].id;
         let later = detail_before_run.companies[3].id;
         assert_eq!(rounds::history(id, later).unwrap()[0].number, 3);
-        run_scope(id, 0, Some(7), Some(false)).unwrap();
+        run_scope(id, 0, 7, false, false, RunSource::All).unwrap();
         let conn = open().unwrap();
         let positions = || {
             conn.prepare("SELECT position FROM run_items WHERE job=? ORDER BY position")
@@ -2045,10 +2341,10 @@ mod tests {
         stop(id).unwrap();
 
         // The repeat company appears before and after row 7. Regeneration includes it once.
-        run_scope(id, 0, None, Some(true)).unwrap();
+        run_scope(id, 0, 7, true, true, RunSource::All).unwrap();
         assert_eq!(positions(), [7, 9, 11, 12]);
         pause(id).unwrap();
-        run_scope(id, 0, None, Some(true)).unwrap();
+        resume_run(id).unwrap();
         assert_eq!(positions(), [7, 9, 11, 12]);
         assert_eq!(company_detail(id, first).unwrap().body, "Existing first");
         assert_eq!(company_detail(id, later).unwrap().body, "Existing later");
@@ -2168,6 +2464,350 @@ mod tests {
     }
 
     #[test]
+    fn upgrade_recovers_wrongly_finished_deferred_company_and_rejects_old_claims() {
+        let dir = tempfile::tempdir().unwrap();
+        crate::TEST_HOME.with(|home| home.replace(Some(dir.path().into())));
+        initialize().unwrap();
+        let file = dir.path().join("clients.xlsx");
+        example(&file);
+        let id = import(
+            &file,
+            "Clients",
+            "template",
+            "routes",
+            workbook::Columns {
+                company: 4,
+                source: 1,
+                member: None,
+                website: None,
+                header_row: Some(3),
+            },
+        )
+        .unwrap();
+        let conn = open().unwrap();
+        let state = || detail(id, 0, "", "", 10).unwrap().job;
+        run_scope(id, 0, 0, false, false, RunSource::All).unwrap();
+        pause(id).unwrap();
+        filter_remaining(id, RunSource::JC, false).unwrap();
+        let active = search().unwrap().unwrap();
+        let wca_id: i64 = conn
+            .query_row("SELECT id FROM companies WHERE first_row=7", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(active.source, "JC");
+        assert_eq!(state().searching_row, Some(4));
+        // The previous bridge only polls rounds_running and cannot see this run.
+        assert_eq!(
+            conn.query_row(
+                "SELECT count(*) FROM jobs WHERE status='rounds_running'",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+            0
+        );
+        // A stale claim outside the eligible queue must never be reported or renewed.
+        conn.execute(
+            "UPDATE companies SET status='searching',lease=unixepoch()+90 WHERE id=?",
+            [wca_id],
+        )
+        .unwrap();
+        assert_eq!(state().searching, 1);
+        assert_eq!(company_detail(id, wca_id).unwrap().status, "pending");
+        assert!(!renew_search(wca_id, 0).unwrap());
+        found(SearchResult {
+            id: wca_id,
+            revision: 0,
+            status: "pause".into(),
+            note: String::new(),
+            profile: None,
+        })
+        .unwrap();
+        assert_eq!(state().status, "running");
+
+        pause(id).unwrap();
+        assert!(!renew_search(active.id, active.revision).unwrap());
+        found(SearchResult {
+            id: active.id,
+            revision: active.revision,
+            status: "missing".into(),
+            note: String::new(),
+            profile: None,
+        })
+        .unwrap();
+        assert_eq!(
+            (state().working, state().run_done, state().next_row),
+            (0, 0, 4)
+        );
+        assert!(search().unwrap().is_none() && take_generation().unwrap().is_none());
+        // Simulate the counters and deferred row left by the previous bridge.
+        conn.execute(
+            "UPDATE run_items SET finished=1,prepared=1 WHERE company=?",
+            [wca_id],
+        )
+        .unwrap();
+        conn.execute("UPDATE companies SET status='review' WHERE id=?", [wca_id])
+            .unwrap();
+        conn.execute(
+            "UPDATE jobs SET remaining=1,run_failures=1 WHERE id=?",
+            [id],
+        )
+        .unwrap();
+        recover().unwrap();
+        let repaired = state();
+        assert_eq!(
+            (
+                repaired.run_total,
+                repaired.run_done,
+                repaired.run_deferred,
+                repaired.run_failures
+            ),
+            (2, 0, 2, 0)
+        );
+        assert_eq!(company_detail(id, wca_id).unwrap().status, "pending");
+        recover().unwrap();
+        assert_eq!(state().run_deferred, 2);
+        filter_remaining(id, RunSource::WCA, false).unwrap();
+        let wca = search().unwrap().unwrap();
+        assert_eq!((wca.id, wca.source.as_str()), (wca_id, "WCA"));
+        stop(id).unwrap();
+        assert_eq!(
+            (state().status.as_str(), state().working, state().next_row),
+            ("stopped", 0, 7)
+        );
+        assert!(!renew_search(wca.id, wca.revision).unwrap());
+    }
+
+    #[test]
+    fn source_filters_preserve_unfinished_queue_and_restrict_browser_dispatch() {
+        let dir = tempfile::tempdir().unwrap();
+        crate::TEST_HOME.with(|home| home.replace(Some(dir.path().into())));
+        initialize().unwrap();
+        let file = dir.path().join("clients.xlsx");
+        example(&file);
+        let id = import(
+            &file,
+            "Clients",
+            "template",
+            "routes",
+            workbook::Columns {
+                company: 4,
+                source: 1,
+                member: None,
+                website: None,
+                header_row: Some(3),
+            },
+        )
+        .unwrap();
+        let conn = open().unwrap();
+        conn.execute(
+            "UPDATE companies SET sources='JC,WCA' WHERE first_row=7",
+            [],
+        )
+        .unwrap();
+        let state = || detail(id, 0, "", "", 10).unwrap().job;
+        let report = |item: Search, status: &str| {
+            found(SearchResult {
+                id: item.id,
+                revision: item.revision,
+                status: status.into(),
+                note: String::new(),
+                profile: None,
+            })
+            .unwrap()
+        };
+        run_scope(id, 0, 7, false, false, RunSource::All).unwrap();
+        let dual = search().unwrap().unwrap();
+        let dual_id = dual.id;
+        report(dual, "missing");
+        let wca = search().unwrap().unwrap();
+        assert_eq!((wca.id, wca.source.as_str()), (dual_id, "WCA"));
+        report(wca, "pause");
+        conn.execute("UPDATE companies SET status='done',body='Old body',subject='Old subject' WHERE first_row=12", []).unwrap();
+
+        filter_remaining(id, RunSource::JC, false).unwrap();
+        let filtered = state();
+        assert_eq!(
+            (filtered.next_row, filtered.run_total, filtered.run_deferred),
+            (7, 2, 2)
+        );
+        // Repeat Forwarding is present at both Excel rows 4 and 9. Only row 9 is in scope.
+        let dual = search().unwrap().unwrap();
+        assert_eq!((dual.id, dual.source.as_str()), (dual_id, "JC"));
+        report(dual, "missing");
+        stop(id).unwrap();
+        resume_run(id).unwrap();
+        let repeat = search().unwrap().unwrap();
+        assert_eq!(
+            (repeat.name.as_str(), repeat.source.as_str()),
+            ("Repeat Forwarding", "JC")
+        );
+        report(repeat, "missing");
+        assert!(search().unwrap().is_none());
+        let waiting = state();
+        assert_eq!(
+            (
+                waiting.status.as_str(),
+                waiting.run_done,
+                waiting.run_deferred
+            ),
+            ("paused", 2, 2)
+        );
+        assert!(filter_remaining(id, RunSource::JC, false).is_err());
+        assert_eq!(state().run_deferred, 2);
+        assert!(run_scope(id, 0, 0, false, false, RunSource::All).is_err());
+
+        filter_remaining(id, RunSource::WCA, false).unwrap();
+        let last = search().unwrap().unwrap();
+        assert_eq!(
+            (last.name.as_str(), last.source.as_str()),
+            ("Last Forwarding", "WCA")
+        );
+        report(last, "missing");
+        filter_remaining(id, RunSource::All, true).unwrap();
+        assert!(state().run_regenerate);
+        assert_eq!(
+            (state().run_done, state().next_row, state().run_deferred),
+            (3, 12, 0)
+        );
+        let final_company = search().unwrap().unwrap();
+        let final_id = final_company.id;
+        report(final_company, "missing");
+        assert_eq!(company_detail(id, final_id).unwrap().body, "Old body");
+
+        run_scope(id, 0, 0, false, false, RunSource::JC).unwrap();
+        assert_eq!((state().run_total, state().next_row), (2, 4));
+        stop(id).unwrap();
+        run_scope(id, 0, 0, true, true, RunSource::WCA).unwrap();
+        assert_eq!((state().run_total, state().next_row), (2, 7));
+        let dual = search().unwrap().unwrap();
+        assert_eq!((dual.id, dual.source.as_str()), (dual_id, "WCA"));
+        report(dual, "missing");
+        assert_eq!(state().next_row, 11);
+        stop(id).unwrap();
+        run_scope(id, 1, 0, false, true, RunSource::JC).unwrap_err();
+        assert_eq!(state().run_source, "WCA");
+    }
+
+    #[test]
+    fn resume_retains_progress_and_restarting_the_same_row_rebuilds_the_queue() {
+        let dir = tempfile::tempdir().unwrap();
+        crate::TEST_HOME.with(|home| home.replace(Some(dir.path().into())));
+        initialize().unwrap();
+        let source = dir.path().join("clients.xlsx");
+        example(&source);
+        let id = import(
+            &source,
+            "Clients",
+            "template",
+            "routes",
+            workbook::Columns {
+                company: 4,
+                source: 1,
+                member: None,
+                website: None,
+                header_row: Some(3),
+            },
+        )
+        .unwrap();
+        let conn = open().unwrap();
+        conn.execute(
+            "UPDATE companies SET status='done',body='Saved draft',subject='Saved title' WHERE id=(SELECT company FROM rows WHERE job=? AND row_no=12)",
+            [id],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE companies SET status='review',note='WCA old lookup error',sources='JC,WCA',stage=1
+             WHERE id=(SELECT company FROM rows WHERE job=? AND row_no=7)",
+            [id],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE companies SET status='review',note='同公司已有多组不同的开发信，请复核后重新生成'
+             WHERE id=(SELECT company FROM rows WHERE job=? AND row_no=9)",
+            [id],
+        )
+        .unwrap();
+        let state = || detail(id, 0, "", "", 10).unwrap().job;
+        assert!(resume_run(id).is_err());
+        run_scope(id, 1, 7, false, false, RunSource::All).unwrap();
+        assert_eq!(state().next_row, 11);
+        stop(id).unwrap();
+
+        run_scope(id, 0, 7, false, true, RunSource::All).unwrap();
+        assert_eq!((state().next_row, state().run_total), (7, 2));
+        let first = search().unwrap().unwrap();
+        assert_eq!(
+            (first.name.as_str(), first.source.as_str()),
+            ("Lower Forwarding", "JC")
+        );
+        let miss = |task: Search| {
+            found(SearchResult {
+                id: task.id,
+                revision: task.revision,
+                status: "missing".into(),
+                note: String::new(),
+                profile: None,
+            })
+            .unwrap();
+        };
+        miss(first);
+        let fallback = search().unwrap().unwrap();
+        assert_eq!(fallback.source, "WCA");
+        miss(fallback);
+        stop(id).unwrap();
+        let stopped = state();
+        assert_eq!(
+            (stopped.start_row, stopped.run_done, stopped.next_row),
+            (7, 1, 11)
+        );
+        assert!(run_scope(id, 0, 7, false, false, RunSource::All).is_err());
+        assert!(run_scope(id, 0, 3, false, true, RunSource::All).is_err());
+
+        assert!(run_scope(id, 0, 12, false, true, RunSource::All).is_err());
+        let preserved = state();
+        assert_eq!(
+            (
+                preserved.status.as_str(),
+                preserved.run_total,
+                preserved.run_done,
+                preserved.next_row
+            ),
+            ("stopped", stopped.run_total, 1, 11)
+        );
+
+        resume_run(id).unwrap();
+        let resumed = state();
+        assert_eq!(
+            (resumed.run_total, resumed.run_done, resumed.next_row),
+            (stopped.run_total, 1, 11)
+        );
+        stop(id).unwrap();
+        run_scope(id, 0, 7, false, true, RunSource::All).unwrap();
+        let restarted = state();
+        assert_eq!(
+            (
+                restarted.start_row,
+                restarted.run_total,
+                restarted.run_done,
+                restarted.next_row
+            ),
+            (7, stopped.run_total, 0, 7)
+        );
+        let saved: String = conn.query_row(
+            "SELECT c.body FROM rows r JOIN companies c ON c.id=r.company WHERE r.job=? AND r.row_no=12",
+            [id],
+            |row| row.get(0),
+        ).unwrap();
+        assert_eq!(saved, "Saved draft");
+
+        stop(id).unwrap();
+        run_scope(id, 0, 11, false, true, RunSource::All).unwrap();
+        assert_eq!(search().unwrap().unwrap().name, "Last Forwarding");
+    }
+
+    #[test]
     fn processing_location_uses_claim_order_and_actual_list_page() {
         let dir = tempfile::tempdir().unwrap();
         crate::TEST_HOME.with(|h| h.replace(Some(dir.path().into())));
@@ -2180,6 +2820,8 @@ mod tests {
                 params![id, format!("Company {id}"), id * 11],
             ).unwrap();
         }
+        connection.execute_batch("UPDATE jobs SET status='queue_running',run_mode='normal',remaining=2,run_total=2 WHERE id=1;
+            INSERT INTO run_items(job,company,position,prepared) VALUES (1,22,242,1),(1,12,143,1);").unwrap();
         connection.execute("UPDATE companies SET status='generating',lease=unixepoch()+240,work_order=1 WHERE id=22", []).unwrap();
         connection.execute("UPDATE companies SET status='searching',lease=unixepoch()+90,work_order=2 WHERE id=12", []).unwrap();
         assert!(renew_generation(22, 0).unwrap());
@@ -2298,7 +2940,7 @@ mod tests {
         desktop.try_lock().unwrap();
         recover().unwrap();
         assert!(poll()["task"].is_null());
-        run(id, 0, None).unwrap();
+        resume_run(id).unwrap();
         let next = poll()["task"].clone();
         assert_eq!(next["id"], company);
         suspend("工作台已关闭").unwrap();
@@ -2602,7 +3244,7 @@ mod tests {
         let second = search().unwrap().unwrap();
         assert_eq!(second.name, "Last Forwarding");
         recover().unwrap();
-        run(id, 0, None).unwrap();
+        resume_run(id).unwrap();
         let after = search().unwrap().unwrap();
         assert_eq!(after.id, second.id);
         assert_eq!(detail(id, 0, "", "", 25).unwrap().job.run_done, 1);
@@ -2789,7 +3431,7 @@ mod tests {
         pause(job).unwrap();
         assert!(take_generation().unwrap().is_none());
         recover().unwrap();
-        run(job, 0, None).unwrap();
+        resume_run(job).unwrap();
         let active = detail(job, 0, "", "", 25).unwrap().job;
         assert_eq!(
             (active.run_total, active.run_done, active.regen_queued),
@@ -2987,7 +3629,7 @@ mod tests {
         assert_eq!(company_detail(job, ids[3]).unwrap().status, "pending");
         assert!(take_generation().unwrap().is_none() && search().unwrap().is_none());
         recover().unwrap();
-        run(job, 0, None).unwrap();
+        resume_run(job).unwrap();
         let third = search().unwrap().unwrap();
         assert_eq!(third.id, ids[3]);
         found(SearchResult {

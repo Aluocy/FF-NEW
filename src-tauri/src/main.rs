@@ -3,6 +3,7 @@ mod bridge;
 mod channel;
 mod db;
 mod model;
+mod power;
 mod workbook;
 mod writing;
 
@@ -92,9 +93,11 @@ struct Settings {
     bridge_version: &'static str,
     concurrency: usize,
     lookup_protection: db::LookupProtection,
+    background_run_enabled: bool,
+    keep_awake_status: power::Status,
 }
 #[tauri::command]
-async fn settings() -> Result<Settings> {
+async fn settings(app: tauri::AppHandle) -> Result<Settings> {
     blocking(move || {
         Ok(Settings {
             test_version: Channel::current() == Channel::Test,
@@ -106,6 +109,8 @@ async fn settings() -> Result<Settings> {
             bridge_version: bridge::expected_version(),
             concurrency: db::concurrency()?,
             lookup_protection: db::lookup_protection()?,
+            background_run_enabled: db::background_run_enabled()?,
+            keep_awake_status: app.state::<power::KeepAwake>().status(),
         })
     })
     .await
@@ -117,6 +122,10 @@ async fn save_concurrency(value: usize) -> Result<()> {
 #[tauri::command]
 async fn save_lookup_protection(enabled: bool, threshold: u32) -> Result<()> {
     blocking(move || db::set_lookup_protection(enabled, threshold)).await
+}
+#[tauri::command]
+async fn save_background_run(enabled: bool) -> Result<()> {
+    blocking(move || db::set_background_run(enabled)).await
 }
 #[tauri::command]
 async fn save_key(api_key: String) -> Result<()> {
@@ -225,15 +234,44 @@ async fn retry_review_and_continue(id: i64) -> Result<usize> {
     .await
 }
 #[tauri::command]
-async fn run_job(
+async fn resume_job(id: i64) -> Result<()> {
+    blocking(move || {
+        ensure_key()?;
+        db::resume_run(id)
+    })
+    .await
+}
+#[tauri::command]
+async fn filter_remaining_job(
     id: i64,
-    limit: usize,
-    start_row: Option<usize>,
-    regenerate_existing: Option<bool>,
+    source: db::RunSource,
+    regenerate_existing: bool,
 ) -> Result<()> {
     blocking(move || {
         ensure_key()?;
-        db::run_scope(id, limit, start_row, regenerate_existing)
+        db::filter_remaining(id, source, regenerate_existing)
+    })
+    .await
+}
+#[tauri::command]
+async fn run_job(
+    id: i64,
+    limit: usize,
+    start_row: usize,
+    regenerate_existing: bool,
+    replace_pending: bool,
+    source: db::RunSource,
+) -> Result<()> {
+    blocking(move || {
+        ensure_key()?;
+        db::run_scope(
+            id,
+            limit,
+            start_row,
+            regenerate_existing,
+            replace_pending,
+            source,
+        )
     })
     .await
 }
@@ -333,6 +371,11 @@ struct Flight {
 async fn process(app: tauri::AppHandle) {
     let mut flights: Vec<Flight> = Vec::new();
     while app.state::<Worker>().0.load(Ordering::Relaxed) {
+        // The Chrome host may be searching even when there is no generation flight.
+        if let Ok(required) = db::background_run_required() {
+            app.state::<power::KeepAwake>().update(required);
+        }
+
         let mut index = 0;
         while index < flights.len() {
             let f = &mut flights[index];
@@ -424,6 +467,7 @@ fn main() {
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Worker::default())
+        .manage(power::KeepAwake::default())
         .setup(|app| {
             db::initialize()
                 .and_then(|_| db::recover())
@@ -437,6 +481,7 @@ fn main() {
             save_key,
             save_concurrency,
             save_lookup_protection,
+            save_background_run,
             test_model,
             inspect,
             inspect_columns,
@@ -448,6 +493,8 @@ fn main() {
             stop_job,
             retry_lookups,
             retry_review_and_continue,
+            resume_job,
+            filter_remaining_job,
             run_job,
             regenerate_job,
             writing_setup,
@@ -477,7 +524,8 @@ fn main() {
             // until process exit, and the bridge can never lease a paused job.
             tauri::RunEvent::ExitRequested { .. } => {
                 if app.state::<Worker>().0.swap(false, Ordering::Relaxed) {
-                    match db::suspend("工作台已关闭；已保存的结果保留，重新打开后点击继续处理。")
+                    app.state::<power::KeepAwake>().close();
+                    match db::suspend("工作台已关闭。重新打开后可以继续上次运行。")
                     {
                         Ok(()) => lifecycle(&dir, "desktop-exit-requested: queue suspended"),
                         Err(_) => {

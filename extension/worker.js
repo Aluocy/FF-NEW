@@ -1,4 +1,4 @@
-import {choose,fuzzyName,fuzzyTerms,hasContacts,lookupIds,normalize,WCA_SITES,pageGate,profilePage,relatedCandidate,searchUrl,searchTerms,submitJc,submitWca,listPage,verifyContactProfile,verifyProfile} from './lookup.js';
+import {choose,fuzzyCandidate,fuzzyTerms,hasContacts,lookupIds,normalize,WCA_SITES,pageGate,profilePage,relatedCandidate,searchUrl,searchTerms,submitJc,submitWca,listPage,verifyContactProfile,verifyProfile,wcaCompanyName} from './lookup.js';
 import {nativeHost} from './native-host.js';
 let port=null,timer=null,active=false,work=null,cleaning=false,status='未连接';
 const tabKey='outreachOwnedTabs';
@@ -27,7 +27,15 @@ const cleanupOnStart=tabStorage.get(tabKey).then(async settings=>{
 }).catch(()=>{});
 const version=chrome.runtime.getManifest().version;
 const pause=t=>new Promise(r=>setTimeout(r,t));
-const alive=w=>active&&!w.cancelled&&work===w;
+const currentWork = w => active && !w.cancelled && work === w;
+const alive = w => currentWork(w) && !w.lookupEnded;
+const LOOKUP_TIMEOUT_MS = 120_000;
+const CLEANUP_TIMEOUT_MS = 5_000;
+function withTimeout(operation, milliseconds, fallback) {
+  let timer;
+  const timeout = new Promise(resolve => { timer = setTimeout(() => resolve(fallback), milliseconds); });
+  return Promise.race([operation, timeout]).finally(() => clearTimeout(timer));
+}
 function icon(value,message){status=message;void chrome.action.setBadgeText({text:value});void chrome.action.setBadgeBackgroundColor({color:value==='ON'?'#217b53':'#b44974'});}
 function send(data){try{port?.postMessage({...data,extensionVersion:version});}catch{}}
 async function closeTabs(){
@@ -35,8 +43,28 @@ async function closeTabs(){
   await cleanOwned();
 }
 function cancel(w){
-  if(w)w.cancelled=true;
-  else void closeTabs();
+  if (w) {
+    w.cancelled = true;
+    w.finishCancellation?.();
+  } else {
+    void closeTabs();
+  }
+}
+async function runLookup(w) {
+  const cancelled = new Promise(resolve => { w.finishCancellation = resolve; });
+  const result = await withTimeout(Promise.race([process(w), cancelled]), LOOKUP_TIMEOUT_MS, null);
+  const timedOut = result === null;
+  w.lookupEnded = true;
+  const cleaned = await withTimeout(closeTabs().then(() => true), CLEANUP_TIMEOUT_MS, false);
+  if (!currentWork(w)) return;
+
+  const source = w.task.source;
+  const outcome = !cleaned && result?.status !== 'pause'
+    ? {status: 'pause', note: 'Chrome 查询标签页未能及时关闭，请检查 Chrome 后继续。'}
+    : timedOut
+      ? {status: 'technical', note: `${source} 单家公司网页查询超过 120 秒${w.step ? `（${w.step}）` : ''}，已结束本次查询。`}
+      : result;
+  if (outcome) send({kind: 'done', id: w.task.id, revision: w.task.revision, ...outcome});
 }
 async function disconnect(){
   active=false;cancel(work);
@@ -50,22 +78,18 @@ function connect(){
     const connection=chrome.runtime.connectNative(nativeHost);port=connection;
     connection.onMessage.addListener(msg=>{
       if(port!==connection)return;
-      if(msg.error){icon('!',msg.error);return;}
-      if(msg.extensionVersion!==version){icon('!','工作台未确认扩展版本。请在当前开发版中准备扩展，再重新连接。');return;}
+      if(msg.error){if(work)cancel(work);icon('!',msg.error);return;}
+      if(msg.extensionVersion!==version){if(work)cancel(work);icon('!','工作台未确认扩展版本。请在当前开发版中准备扩展，再重新连接。');return;}
       if(msg.desktopClosed){
         cancel(work);
         icon('!','工作台未打开；重新打开后可继续处理');
         return;
       }
       if(msg.cancel&&work?.task.id===msg.cancel.id&&work.task.revision===msg.cancel.revision)cancel(work);
-      icon('ON',work?'正在查找公司':`已连接工作台 · 扩展 ${version}`);
+      icon('ON',work&&!work.cancelled?'正在查找公司':`已连接工作台 · 扩展 ${version}`);
       if(msg.task&&!work){
         const w={task:msg.task,cancelled:false};work=w;
-        void (async()=>{
-          const result=await process(w);
-          await closeTabs();
-          if(alive(w)&&result)send({kind:'done',id:w.task.id,revision:w.task.revision,...result});
-        })().finally(()=>{if(work===w)work=null;});
+        void runLookup(w).finally(()=>{if(work===w)work=null;});
       }
     });
     connection.onDisconnect.addListener(()=>{
@@ -100,8 +124,9 @@ async function navigate(w,role,url){
   if(previous!==null){
     try{await chrome.tabs.update(previous,{url});return alive(w)?previous:null;}
     catch{
-      if(tabs[role]===previous){
+      if(alive(w)&&tabs[role]===previous){
         await removeTab(previous);await saveTabs().catch(()=>{});
+        if(!alive(w))return null;
         if(owned.has(previous))throw Error('Unable to replace the previous search tab');
         tabs[role]=null;
       }
@@ -110,6 +135,13 @@ async function navigate(w,role,url){
   if(!alive(w))return null;
   const t=await chrome.tabs.create({url,active:false});
   if(Number.isInteger(t.id))owned.add(t.id);
+  if (!alive(w)) {
+    if (Number.isInteger(t.id)) {
+      await removeTab(t.id);
+      await saveTabs().catch(()=>{});
+    }
+    return null;
+  }
   tabs[role]=t.id??null;await saveTabs().catch(()=>{});return alive(w)?tabs[role]:null;
 }
 async function execute(id,fn,args){try{const [r]=await chrome.scripting.executeScript({target:{tabId:id},func:fn,args});return r?.result;}catch{return undefined;}}
@@ -127,6 +159,7 @@ async function until(w,id,fn,args,accept,max,allowed,readRisk=false){
   let data,diagnostic='尚未进入目标页面';
   while(alive(w)&&Date.now()<stop){
     let t;try{t=await chrome.tabs.get(id);}catch{return {data,diagnostic:'查询标签页已关闭'};}
+    if (!alive(w)) break;
     const url=parsed(t.url);
     if(!t.pendingUrl&&url&&(url.protocol==='chrome-error:'||url.protocol==='chrome:'&&url.hostname==='network-error'))return {data,diagnostic:'Chrome 无法加载站点页面'};
     if(t.pendingUrl||!url||!onSite(w.task.source,url)){
@@ -135,9 +168,11 @@ async function until(w,id,fn,args,accept,max,allowed,readRisk=false){
     const isTarget=allowed(url);
     if(isTarget||t.status==='complete'||gateRoute(url)){
       const gate=await execute(id,pageGate,[w.task.source,readRisk]);
+      if (!alive(w)) break;
       if(gate)return {blocked:gate};
       if(isTarget&&alive(w)){
         const value=await execute(id,fn,args);
+        if (!alive(w)) break;
         const actual=parsed(value?.url);
         if(value!==undefined&&(!actual||(onSite(w.task.source,actual)&&allowed(actual)))){
           data=value;
@@ -152,17 +187,19 @@ async function until(w,id,fn,args,accept,max,allowed,readRisk=false){
 }
 async function directory(w,term,key){
   const source=w.task.source,wca=source==='WCA';
+  w.step = `搜索 ${key === 'memberid' ? '会员号 ' : ''}${term}`;
   let tabId=await navigate(w,'directory',searchUrl(source));if(tabId==null)return {};
-  const submitted=await until(w,tabId,wca?submitWca:submitJc,wca?[term,true,key]:[term,key],wca?v=>v===true||v?.submitted:Boolean,10000,u=>isDirectory(source,u)&&!(u.searchParams.get('keyword')||u.searchParams.get('compname')||u.searchParams.get('memberid')));
+  const submitted=await until(w,tabId,wca?submitWca:submitJc,wca?[term,true,key]:[term,key],wca?v=>!!(v?.submitted||v?.formUrl):Boolean,10000,u=>isDirectory(source,u)&&!(u.searchParams.get('keyword')||u.searchParams.get('compname')||u.searchParams.get('memberid')));
   if(submitted.blocked||!alive(w))return {...submitted,tabId};
-  const formIssue=wca&&!submitted.accepted?'无法提交 WCA 搜索：'+(submitted.data?.diagnostic||submitted.diagnostic):'';
-  const target=u=>isDirectory(source,u)&&queryIs(u,wca?'keyword':key,term);
-  const formUrl=parsed(submitted.data?.formUrl);
-  const replay=onSite(source,formUrl)&&target(formUrl)&&queryIs(formUrl,'searchby',key==='memberid'?'ID':'CompanyName')?formUrl.href:'';
-  if(!submitted.accepted){
-    // With no prepared WCA form there is no trustworthy result URL to replay.
-    if(wca&&!replay)return {diagnostic:formIssue};
-    tabId=await navigate(w,'directory',wca?replay:searchUrl(source,term,key));if(tabId==null)return {};
+  const method=key==='memberid'?'ID':'CompanyName';
+  const target=u=>isDirectory(source,u)&&queryIs(u,wca?'keyword':key,term)&&(!wca||queryIs(u,'searchby',method));
+  const formIssue=wca&&!submitted.data?.submitted?'无法提交 WCA 搜索：'+(submitted.data?.diagnostic||submitted.diagnostic):'';
+  if(wca?!submitted.data?.submitted:!submitted.accepted){
+    // Use the original GET form only if clicking failed. A submitted search may
+    // have reached WCA even when its results have not appeared yet.
+    const formUrl=parsed(submitted.data?.formUrl);
+    if(wca&&!(onSite(source,formUrl)&&target(formUrl)))return {diagnostic:formIssue};
+    tabId=await navigate(w,'directory',wca?formUrl.href:searchUrl(source,term,key));if(tabId==null)return {};
   }
   async function waitResults(max){
     let signature,stableSince;
@@ -174,18 +211,12 @@ async function directory(w,term,key){
       return Date.now()-stableSince>=(v.empty?1400:650);
     },max,target);
   }
-  let r=await waitResults(wca&&submitted.accepted?9500:14500);
-  let issue=formIssue;
-  if(wca&&replay&&submitted.accepted&&!r.accepted&&!r.blocked&&alive(w)){
-    issue='已点击 WCA 搜索，未读到结果：'+r.diagnostic;
-    tabId=await navigate(w,'directory',replay);if(tabId==null)return {};
-    r=await waitResults(14500);
-  }
+  const r=await waitResults(14500);
   if(r.blocked)return {...r,tabId};
   if(r.data?.blocked)return {blocked:{status:'pause',note:r.data.blocked}};
   if(r.accepted)return r;
   if(r.data)r.diagnostic=r.data.loading?'公司列表仍在加载':!r.data.hasList?'没有识别到公司列表区域':r.data.result.length?'候选列表仍在变化':'未识别到候选或明确的无结果提示';
-  if(issue)r.diagnostic=issue+'；直接打开结果页：'+r.diagnostic;
+  if(wca)r.diagnostic=(formIssue?formIssue+'；直接打开结果页：':'已提交 WCA 搜索：')+r.diagnostic;
   return r;
 }
 function profileRoute(url,detail){
@@ -194,6 +225,7 @@ function profileRoute(url,detail){
 }
 async function details(w,candidate,expectedId='',evidence=''){
   const task=w.task, target=parsed(candidate.url);
+  w.step = `读取 ${candidate.name} 的详情`;
   const tabId=await navigate(w,'profile',candidate.url);if(tabId==null)return {};
   const allowRisk=task.source==='JC';
   const corroborate=v=>verifyContactProfile(task,candidate,v,expectedId,evidence==='fuzzy');
@@ -201,7 +233,10 @@ async function details(w,candidate,expectedId='',evidence=''){
     ?v.profile&&corroborate(v)
     :verifyProfile(task,candidate,v,expectedId),evidence?6200:10000,u=>profileRoute(u,target)||(allowRisk&&riskRoute(u)),allowRisk);
   if(r.blocked)return r;
-  if(r.accepted)return {profile:r.data.profile,evidenceMatch:!!evidence};
+  if(r.accepted){
+    const profile=r.data.profile;
+    return {profile:task.source==='WCA'?{...profile,name:wcaCompanyName(profile.name)}:profile,evidenceMatch:!!evidence};
+  }
   if(evidence&&corroborate(r.data))return {evidenceMatch:true,diagnostic:`${candidate.name} 核对到身份，但未读到可用公司资料`};
   if(r.data?.risk)return {restricted:true,diagnostic:`${candidate.name} 出现 JC 风险提示，未读到可核对的公司资料`};
   if(evidence&&r.data?.profile)return {diagnostic:`${candidate.name} 未核对到相同的${evidence==='fuzzy'||task.source==='WCA'?'联系方式、会员号或官网':'邮箱或电话'}`};
@@ -222,18 +257,19 @@ async function process(w){
     const notes=[];
     let review=false, restricted=false, retriedLookup=false, technical=false;
     const checked=new Map();
-    const terms=searchTerms(task.name);
+    const query=task.source==='WCA'?task.name.replace(/\s*[,;，；]+(?=\s*(?:[|｜]|$))/g,''):task.name;
+    const terms=searchTerms(query);
     const plans=terms.map(term=>({term,key:'compname'}));
     const ids=lookupIds(task);
     for(const id of ids)plans.push({term:id,key:'memberid'});
     if(hasContacts(task.contacts)||ids.length||task.websites?.length){
-      for(const term of fuzzyTerms(task.name,terms))plans.push({term,key:'compname',fuzzy:true});
+      for(const term of fuzzyTerms(query,terms))plans.push({term,key:'compname',fuzzy:true});
     }
     let responsive=false;
     for(const {term,key,fuzzy} of plans){
       const label=key==='memberid'?`会员号 ${term}`:term;
       let r=await directory(w,term,key);
-      if(alive(w)&&!r.accepted&&!r.blocked&&!retriedLookup){
+      if(task.source!=='WCA'&&alive(w)&&!r.accepted&&!r.blocked&&!retriedLookup){
         retriedLookup=true;
         await pause(850);
         if(!alive(w))return;
@@ -245,12 +281,16 @@ async function process(w){
         const risk=await readRiskResult(w,r.tabId);
         return risk||r.blocked;
       }
-      if(!r.accepted){technical=true;notes.push(`${label}：${r.diagnostic}`);continue;}
+      if(!r.accepted){
+        technical=true;notes.push(`${label}：${r.diagnostic}`);
+        if(task.source==='WCA')break;
+        continue;
+      }
       responsive=true;
       if(r.data.empty){notes.push(`${label}：名录无结果`);continue;}
       const hit=choose(task,r.data.result);
-      const possible=r.data.result.filter(c=>relatedCandidate(task.name,c));
-      const fuzzyMatches=r.data.result.filter(c=>[c.name,...(c.aliases||[])].some(name=>fuzzyName(task.name,name)));
+      const possible=r.data.result.filter(c=>relatedCandidate(task.name,c,task.source));
+      const fuzzyMatches=r.data.result.filter(c=>fuzzyCandidate(task.name,c,task.source));
       const byId=key==='memberid';
       const idsMatch=byId?r.data.result.filter(c=>normalize(c.memberId)===term):[];
       const evidence=fuzzy||byId&&task.source==='WCA'?'fuzzy':!byId&&hit.review?'contacts':'';
@@ -288,6 +328,6 @@ async function process(w){
       review=true;
       notes.push(`${label}：${contactHits>1?'多个详情均匹配已有身份信息':verified.length>1?'多个详情都符合条件':issues.slice(0,3).join('、')}`);
     }
-    return {status:restricted?'restricted':review?'review':technical&&!responsive?'technical':technical?'review':'missing',note:`${task.source} ${notes.join('；')}`.slice(0,445)};
+    return {status:restricted?'restricted':review?'review':technical&&(!responsive||task.source==='WCA')?'technical':technical?'review':'missing',note:`${task.source} ${notes.join('；')}`.slice(0,445)};
   }catch{return {status:'technical',note:`${task.source} 查询未完成，请重试或补录公司资料。`};}
 }
