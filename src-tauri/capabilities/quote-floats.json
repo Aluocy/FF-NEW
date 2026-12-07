@@ -1,0 +1,13 @@
+{
+  "identifier": "quote-floats",
+  "description": "Quote sticky notes receive only event subscriptions; native commands enforce the signed-in user and window binding.",
+  "windows": [
+    "quote-goods",
+    "quote-business",
+    "quote-truck"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

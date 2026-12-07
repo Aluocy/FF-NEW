@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS lookup_protection(id INTEGER PRIMARY KEY CHECK(id=1),
 INSERT OR IGNORE INTO lookup_protection VALUES(1,1,3);
 CREATE TABLE IF NOT EXISTS background_run(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL CHECK(enabled IN (0,1)));
 INSERT OR IGNORE INTO background_run VALUES(1,0);
+CREATE TABLE IF NOT EXISTS model_settings(id INTEGER PRIMARY KEY CHECK(id=1), model TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS regeneration_queue(seq INTEGER PRIMARY KEY, job INTEGER NOT NULL REFERENCES jobs(id), company INTEGER NOT NULL REFERENCES companies(id), UNIQUE(job,company));
 "#).map_err(err)?;
     for (name, definition) in [
@@ -192,6 +193,29 @@ pub fn background_run_required() -> Result<bool> {
             |r| r.get(0),
         )
         .map_err(err)
+}
+
+pub fn selected_model() -> Result<String> {
+    Ok(open()?
+        .query_row("SELECT model FROM model_settings WHERE id=1", [], |r| {
+            r.get(0)
+        })
+        .optional()
+        .map_err(err)?
+        .unwrap_or_else(|| crate::model::DEFAULT_MODEL.to_owned()))
+}
+
+pub fn set_model(model: &str) -> Result<()> {
+    if !crate::model::valid_model_id(model) {
+        return Err("模型 ID 无效，请从模型列表选择。".into());
+    }
+    open()?
+        .execute(
+            "INSERT INTO model_settings(id, model) VALUES(1, ?) ON CONFLICT(id) DO UPDATE SET model=excluded.model",
+            [model],
+        )
+        .map_err(err)?;
+    Ok(())
 }
 
 pub const MAX_CONCURRENCY: usize = 5;
@@ -1879,6 +1903,21 @@ pub fn export_round(id: i64, path: &Path, round: Option<i64>) -> Result<()> {
 mod tests {
     use super::*;
     use std::io::Read;
+
+    #[test]
+    fn model_selection_survives_restart_and_rejects_invalid_values() {
+        let dir = tempfile::tempdir().unwrap();
+        crate::TEST_HOME.with(|h| h.replace(Some(dir.path().into())));
+        initialize().unwrap();
+        assert_eq!(selected_model().unwrap(), crate::model::DEFAULT_MODEL);
+        set_model("gpt-6.2-sol").unwrap();
+        assert!(set_model("gpt-6.1-sol\ninvalid").is_err());
+        initialize().unwrap();
+        assert_eq!(selected_model().unwrap(), "gpt-6.2-sol");
+        set_model(crate::model::DEFAULT_MODEL).unwrap();
+        assert_eq!(selected_model().unwrap(), crate::model::DEFAULT_MODEL);
+    }
+
     #[test]
     fn accepts_wca_affiliate_profile_urls() {
         let mut profile = Profile {
@@ -1891,7 +1930,8 @@ mod tests {
             notice: String::new(),
         };
         assert!(profile.clone().validate("WCA").is_ok());
-        profile.url = "https://globalaffinityalliance.com.example.org/directory/members/98369".into();
+        profile.url =
+            "https://globalaffinityalliance.com.example.org/directory/members/98369".into();
         assert!(profile.validate("WCA").is_err());
     }
     #[test]
@@ -3657,4 +3697,14 @@ mod tests {
         );
         assert!(take_generation().unwrap().is_none() && search().unwrap().is_none());
     }
+}
+
+/// Search business content across all workbooks, including saved historical drafts.
+/// Account settings and API credentials are intentionally outside this query.
+pub fn search_content(term: &str) -> Result<serde_json::Value> {
+    if term.trim().is_empty() { return Ok(serde_json::json!([])); }
+    let c = open()?;
+    let mut stmt = c.prepare("SELECT c.job,c.id,j.name,c.name,c.subject,c.body,c.note,0 FROM companies c JOIN jobs j ON c.job=j.id WHERE instr(lower(j.name||' '||c.name||' '||c.sources||' '||c.body||' '||c.subject||' '||c.note||' '||coalesce(c.profile,'')),lower(?1))>0 UNION ALL SELECT c.job,c.id,j.name,c.name,d.subject,d.body,d.note,d.round FROM company_drafts d JOIN companies c ON c.id=d.company AND c.job=d.job JOIN jobs j ON j.id=d.job WHERE instr(lower(c.name||' '||d.body||' '||d.subject||' '||d.note),lower(?1))>0 ORDER BY 1 DESC,2,8 DESC").map_err(err)?;
+    let rows=stmt.query_map([term], |r| Ok(serde_json::json!({"job":r.get::<_,i64>(0)?,"company":r.get::<_,i64>(1)?,"workbook":r.get::<_,String>(2)?,"name":r.get::<_,String>(3)?,"subject":r.get::<_,String>(4)?,"body":r.get::<_,String>(5)?,"note":r.get::<_,String>(6)?,"round":r.get::<_,i64>(7)?}))).map_err(err)?.collect::<rusqlite::Result<Vec<_>>>().map_err(err)?;
+    Ok(serde_json::json!(rows))
 }

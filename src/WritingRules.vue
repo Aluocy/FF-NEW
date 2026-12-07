@@ -13,6 +13,7 @@ const rules=defineModel<WritingRules>({required:true});
     <fieldset :disabled="props.disabled"><legend><label><input v-model="rules.routesRequired" type="checkbox"> 必写自营航司与航线</label></legend>
       <label class="field">航线偏好<textarea v-model="rules.routesGuidance" rows="2" maxlength="700" placeholder="例如：有多个选择时优先介绍中国起飞的路线"/></label>
       <small>航司和路由须来自任务的自营航线文件。</small>
+      <small>标题和正文中的机场有明确三字代码时，直接写代码，例如 via ADD，无需附全称。</small>
     </fieldset>
     <fieldset :disabled="props.disabled"><legend><label><input v-model="rules.clientsRequired" type="checkbox"> 必写合作客户</label></legend>
       <label class="field">客户名（用逗号分隔）<input v-model="rules.clients" maxlength="500"></label>

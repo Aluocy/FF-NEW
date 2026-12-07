@@ -2,6 +2,7 @@
 import {computed,nextTick,onMounted,onUnmounted,ref,watch} from 'vue';
 import {invoke} from '@tauri-apps/api/core';
 import WritingRulesEditor from './WritingRules.vue';
+import QuoteDesk from './quote/QuoteDesk.vue';
 import {roundLabel,type DraftVersion,type RoundOverview,type WritingRules,type MailTemplate,type WritingSetup} from './writing';
 import {open,save} from '@tauri-apps/plugin-dialog';
 import {ArrowDownToLine,ArrowLeft,ArrowRight,ArrowUpRight,BookOpen,Check,ChevronDown,ChevronLeft,ChevronRight,Chrome,CircleAlert,FileSpreadsheet,FolderOpen,Inbox,KeyRound,Layers3,LocateFixed,Mail,MonitorOff,Pause,Play,Plus,RotateCcw,Search,Settings2,Sparkles,Square,X} from 'lucide-vue-next';
@@ -15,12 +16,24 @@ type SheetPreview={draftRows:number;unversionedDraftRows:number;draftRounds:numb
 type LookupProtection={enabled:boolean;threshold:number};
 type Pref={testVersion:boolean;keySaved:boolean;baseUrl:string;model:string;reasoning:string;bridgeStatus:'connected'|'reload'|'disconnected';bridgeVersion:string;concurrency:number;lookupProtection:LookupProtection;backgroundRunEnabled:boolean;keepAwakeStatus:'idle'|'requested'|'failed'};
 const desktop='__TAURI_INTERNALS__' in window;
-const page=ref<'work'|'settings'>('work'), list=ref<Job[]>([]), activeId=ref<number|null>(null), detail=ref<Detail|null>(null), pref=ref<Pref>({testVersion:false,keySaved:false,baseUrl:'https://api.liu-dada.com/v1',model:'gpt-6.1-sol',reasoning:'xhigh',bridgeStatus:'disconnected',bridgeVersion:'',concurrency:1,lookupProtection:{enabled:true,threshold:3},backgroundRunEnabled:false,keepAwakeStatus:'idle'});
+const quoteOpened=ref(false);
+const page=ref<'work'|'settings'|'quote'>('work'), list=ref<Job[]>([]), activeId=ref<number|null>(null), detail=ref<Detail|null>(null), pref=ref<Pref>({testVersion:false,keySaved:false,baseUrl:'https://api.liu-dada.com/v1',model:'',reasoning:'xhigh',bridgeStatus:'disconnected',bridgeVersion:'',concurrency:1,lookupProtection:{enabled:true,threshold:3},backgroundRunEnabled:false,keepAwakeStatus:'idle'});
+watch(page,p=>{if(p==='quote')quoteOpened.value=true;});
 const lookupProtectionOpen=ref(false), lookupProtectionEnabled=ref(true), lookupProtectionThreshold=ref<number|string>(3);
 const lookupProtectionDialog=ref<HTMLFormElement|null>(null), lookupProtectionButton=ref<HTMLButtonElement|null>(null);
 let lookupBackdropPointer:number|null=null, lookupBackdropClick=false;
 const preview=ref<Company|null>(null), manual=ref<Profile|null>(null), importOpen=ref(false), infile=ref(''), template=ref(''), routes=ref(''), sheets=ref<string[]>([]), sheet=ref('');
 const error=ref(''), ok=ref(''), busy=ref(''), filter=ref(''), search=ref(''), offset=ref(0), key=ref(''), folder=ref('');
+const modelCatalog=ref<string[]>([]), modelCatalogLoading=ref(false), modelCatalogError=ref('');
+const modelOverride=ref<string|null>(null);
+const modelChoice=computed({get:()=>modelOverride.value??pref.value.model,set:(value:string)=>{modelOverride.value=value;}});
+const modelDirty=computed(()=>modelChoice.value!==pref.value.model);
+const modelChoices=computed(()=>[...new Set([pref.value.model,...modelCatalog.value])].filter(Boolean));
+let modelCatalogRequest=0;
+watch([page,()=>pref.value.keySaved],([view,keySaved])=>{
+  if(!keySaved)resetModelCatalog();
+  else if(view==='settings'&&!modelCatalog.value.length&&!modelCatalogLoading.value)void loadModels();
+});
 const africa=():Mapping=>({company:2,source:14,member:3,website:12,headerRow:null});
 const mapping=ref<Mapping>(africa()), preset=ref<'africa'|'custom'>('africa'), sheetPreview=ref<SheetPreview|null>(null), loadingPreview=ref(false), previewError=ref('');
 const pageSize=ref(25), jumpInput=ref(''), selected=ref(new Set<number>());
@@ -381,8 +394,57 @@ function download(){const j=current.value;if(!j)return;const round=exportSelecti
 function retry(c:Company){if(current.value)void act('retry',async()=>{await invoke('retry_item',{id:current.value?.id,company:c.id});ok.value='已放回待处理队列';});}
 function beginManual(c:Company){manual.value=c.profile?{...c.profile}:{source:c.sources.split(',')[0],url:'',name:c.name,country:'',description:'',services:''};}
 function submitManual(c:Company){if(!manual.value||!current.value)return;void act('manual',async()=>{await invoke('save_profile',{id:current.value?.id,company:c.id,profile:manual.value});manual.value=null;ok.value='资料已保存，启动任务后生成开发信。';});}
-function saveKey(clear=false){if(!clear&&!key.value.trim())return;void act('key',async()=>{await invoke('save_key',{apiKey:clear?'':key.value});key.value='';ok.value=clear?'API Key 已移除':'API Key 已保存在 Windows 凭据管理器';});}
-function checkModel(){void act('model',async()=>{await invoke('test_model');ok.value='模型连接和结构化输出测试通过。';});}
+function resetModelCatalog(){
+  modelCatalogRequest++;
+  modelCatalog.value=[];
+  modelCatalogLoading.value=false;
+  modelCatalogError.value='';
+  modelOverride.value=null;
+}
+async function loadModels(){
+  const seq=++modelCatalogRequest;
+  modelCatalogLoading.value=true;
+  modelCatalogError.value='';
+  try{
+    const models=await invoke<string[]>('list_models');
+    if(seq!==modelCatalogRequest)return;
+    modelCatalog.value=models;
+    if(modelOverride.value!==null&&!modelChoices.value.includes(modelOverride.value))modelOverride.value=null;
+    if(!models.length)modelCatalogError.value='当前 Key 没有返回可选模型。';
+  }catch(e){
+    if(seq===modelCatalogRequest)modelCatalogError.value=String(e);
+  }finally{
+    if(seq===modelCatalogRequest)modelCatalogLoading.value=false;
+  }
+}
+function saveKey(clear=false){
+  if(!clear&&!key.value.trim())return;
+  void act('key',async()=>{
+    await invoke('save_key',{apiKey:clear?'':key.value});
+    key.value='';
+    resetModelCatalog();
+    if(!clear)void loadModels();
+    ok.value=clear?'API Key 已移除':'API Key 已保存在 Windows 凭据管理器';
+  });
+}
+function saveModel(){
+  const model=modelChoice.value;
+  if(!model||!modelDirty.value)return;
+  void act('save-model',async()=>{
+    await invoke('save_model',{model});
+    pref.value.model=model;
+    modelOverride.value=null;
+    ok.value=`已保存模型 ${model}。请测试连接后继续生成。`;
+  });
+}
+function checkModel(){
+  if(modelDirty.value)return;
+  const model=pref.value.model;
+  void act('model',async()=>{
+    await invoke('test_model');
+    ok.value=`${model} 连接和结构化输出测试通过。`;
+  });
+}
 function install() {
   void act('chrome', async () => {
     folder.value = await invoke<string>('chrome_setup');
@@ -390,22 +452,33 @@ function install() {
   });
 }
 async function copy(text:string){try{await navigator.clipboard.writeText(text);ok.value='已复制';}catch{error.value='无法访问剪贴板';}}
+async function openQuoteMail(hit:{job:number;company:number;round:number}){switchJob(hit.job);if(hit.round>0)viewing.value=hit.round;await refresh();preview.value=await invoke<Company>('company_detail',{id:hit.job,company:hit.company});if(hit.round>0){companyRound.value=hit.round;await loadVersions(hit.job,hit.company);}}
 const count=(n:number)=>new Intl.NumberFormat('zh-CN').format(n);
 </script>
 <template>
  <div class="shell">
   <aside class="sidebar">
    <div class="brand"><div class="brand-icon"><Mail :size="22" :stroke-width="1.9"/></div><div><strong>CHIMON<span>.</span></strong><small>OUTREACH STUDIO</small></div></div>
-   <div class="nav-label">工作空间</div>
-   <button class="nav" :class="{selected:page==='work'}" @click="page='work'"><Layers3 :size="18"/>开发信工作台<ChevronRight :size="14" class="nav-arrow"/></button>
-   <button class="nav" :class="{selected:page==='settings'}" @click="page='settings'"><Settings2 :size="18"/>连接与设置<ChevronRight :size="14" class="nav-arrow"/></button>
-   <div class="nav-label recent-label">最近任务 <button title="导入工作簿" @click="importOpen=true"><Plus :size="15"/></button></div>
-   <div v-if="!list.length" class="side-empty">暂无工作簿</div>
-   <button v-for="j in list.slice(0,12)" :key="j.id" class="job-nav" :class="{on:activeId===j.id&&page==='work'}" @click="switchJob(j.id)" :title="j.name"><FileSpreadsheet :size="15"/><span>{{ j.name.replace(/\.xlsx$/i,'') }}</span></button>
+   <nav class="side-work" aria-labelledby="side-work-label">
+    <div id="side-work-label" class="nav-label">工作空间</div>
+    <button class="nav" :class="{selected:page==='work'}" :aria-current="page==='work'?'page':undefined" @click="page='work'"><Layers3 :size="18"/>开发信工作台<ChevronRight :size="14" class="nav-arrow"/></button>
+    <button class="nav" :class="{selected:page==='quote'}" :aria-current="page==='quote'?'page':undefined" @click="page='quote'"><Inbox :size="18"/>询盘与报价<ChevronRight :size="14" class="nav-arrow"/></button>
+   </nav>
+   <section class="side-recent" aria-labelledby="side-recent-label">
+    <div class="nav-label recent-label"><span id="side-recent-label">最近任务</span><button title="导入工作簿" aria-label="导入工作簿" @click="importOpen=true"><Plus :size="15"/></button></div>
+    <div v-if="!list.length" class="side-empty">暂无工作簿</div>
+    <div v-else class="side-jobs">
+     <button v-for="j in list.slice(0,12)" :key="j.id" class="job-nav" :class="{on:activeId===j.id&&page==='work'}" @click="switchJob(j.id)" :title="j.name"><FileSpreadsheet :size="15"/><span>{{ j.name.replace(/\.xlsx$/i,'') }}</span></button>
+    </div>
+   </section>
+   <nav class="side-system" aria-labelledby="side-system-label">
+    <div id="side-system-label" class="nav-label">系统管理</div>
+    <button class="nav" :class="{selected:page==='settings'}" :aria-current="page==='settings'?'page':undefined" @click="page='settings'"><Settings2 :size="18"/>连接与设置<ChevronRight :size="14" class="nav-arrow"/></button>
+   </nav>
    <div class="side-foot"><div class="dot green"></div><div><b>本机工作空间</b><small>Windows 单机版 · v0.1.0</small></div></div>
   </aside>
   <main>
-   <header class="top"><span>工作空间 <ChevronRight :size="12"/> <strong>{{page==='work'?'开发信工作台':'连接与设置'}}<template v-if="pref.testVersion">（测试版）</template></strong></span><button class="connection" @click="page='settings'"><i class="dot" :class="bridgeOnline?'green':'gold'"></i><span>Chrome {{bridgeLabel}}</span></button></header>
+   <header class="top"><span>{{page==='settings'?'系统管理':'工作空间'}} <ChevronRight :size="12"/> <strong>{{page==='work'?'开发信工作台':page==='quote'?'询盘与报价':'连接与设置'}}<template v-if="pref.testVersion">（测试版）</template></strong></span><button class="connection" @click="page='settings'"><i class="dot" :class="bridgeOnline?'green':'gold'"></i><span>Chrome {{bridgeLabel}}</span></button></header>
    <div class="workspace">
     <div v-if="error||ok" class="toast" :class="{error}" role="status"><component :is="error?CircleAlert:Check" :size="17"/><span>{{error||ok}}</span><button title="关闭通知" @click="error='';ok=''"><X :size="16"/></button></div>
     <template v-if="page==='work'">
@@ -518,9 +591,37 @@ const count=(n:number)=>new Intl.NumberFormat('zh-CN').format(n);
       <div class="steps"><div><span>01</span><FileSpreadsheet :size="18"/><div><b>导入客户表</b><small>非洲客户表预设 · 可自选列</small></div></div><div><span>02</span><Search :size="18"/><div><b>查找公司资料</b><small>JCtrans / WCA 登录页面</small></div></div><div><span>03</span><Mail :size="18"/><div><b>生成并导出</b><small>按原行写回两列</small></div></div></div>
      </template>
     </template>
-    <template v-else>
+    <QuoteDesk v-if="quoteOpened" v-show="page==='quote'" @open-mail="openQuoteMail"/>
+    <template v-if="page==='settings'">
      <div class="settings-title"><p class="eyebrow"><span></span> CONNECTIONS</p><h1>连接与设置<span>.</span></h1><p>在这台电脑连接模型和浏览器，以后可直接打开任务继续。</p></div>
-     <section class="settings-card"><div class="set-head"><div class="set-icon"><KeyRound :size="21"/></div><div><h2>模型连接</h2><p>已预填模型参数，每位同事使用自己的 API Key。</p></div><span class="pill" :class="pref.keySaved?'done':'pending'">{{pref.keySaved?'已保存 Key':'未配置'}}</span></div><dl><div><dt>网关</dt><dd>{{pref.baseUrl}}</dd></div><div><dt>模型</dt><dd>{{pref.model}}</dd></div><div><dt>推理强度</dt><dd>{{pref.reasoning}}</dd></div></dl><label class="field">API Key<input v-model="key" type="password" autocomplete="off" placeholder="粘贴你的网关 API Key" @keyup.enter="saveKey()"></label><div class="actions"><div><button class="btn primary" :disabled="!key.trim()||!!busy" @click="saveKey()"><Check :size="16"/>保存 Key</button><button class="btn subdued" :disabled="!pref.keySaved||!!busy" @click="checkModel"><Sparkles :size="16"/>{{busy==='model'?'正在测试…':'测试连接'}}</button></div><button v-if="pref.keySaved" class="text-btn" @click="saveKey(true)">移除 Key</button></div></section>
+     <section class="settings-card">
+      <div class="set-head">
+       <div class="set-icon"><KeyRound :size="21"/></div>
+       <div><h2>模型连接</h2><p>使用自己的 API Key，从网关选择开发信模型。</p></div>
+       <span class="pill" :class="pref.keySaved?'done':'pending'">{{pref.keySaved?'已保存 Key':'未配置'}}</span>
+      </div>
+      <dl><div><dt>网关</dt><dd>{{pref.baseUrl}}</dd></div><div><dt>当前模型</dt><dd>{{pref.model||'—'}}</dd></div><div><dt>推理强度</dt><dd>{{pref.reasoning}}</dd></div></dl>
+      <label class="field">API Key<input v-model="key" type="password" autocomplete="off" placeholder="粘贴你的网关 API Key" @keyup.enter="saveKey()"></label>
+      <div class="actions">
+       <div><button class="btn primary" :disabled="!key.trim()||!!busy" @click="saveKey()"><Check :size="16"/>保存 Key</button></div>
+       <button v-if="pref.keySaved" class="text-btn" :disabled="!!busy" @click="saveKey(true)">移除 Key</button>
+      </div>
+      <div class="model-selection">
+       <label class="field">生成模型
+        <select v-model="modelChoice" :disabled="!pref.keySaved||!!busy||modelCatalogLoading||!modelChoices.length" aria-describedby="model-help">
+         <option v-if="!modelChoices.length" disabled value="">暂无模型</option>
+         <option v-for="model in modelChoices" :key="model" :value="model">{{model}}</option>
+        </select>
+       </label>
+       <div class="actions"><div>
+        <button class="btn subdued" :disabled="!pref.keySaved||!!busy||modelCatalogLoading" @click="loadModels"><RotateCcw :size="15"/>{{modelCatalogLoading?'正在读取…':'刷新模型列表'}}</button>
+        <button class="btn primary" :disabled="!pref.keySaved||!!busy||modelCatalogLoading||!modelDirty" @click="saveModel"><Check :size="16"/>保存模型</button>
+        <button class="btn subdued" :disabled="!pref.keySaved||modelDirty||!pref.model||!!busy" @click="checkModel"><Sparkles :size="16"/>{{busy==='model'?'正在测试…':'测试连接'}}</button>
+       </div></div>
+       <p v-if="modelCatalogError" class="inline-error" role="status">{{modelCatalogError}}</p>
+       <p id="model-help" class="model-help">{{!pref.keySaved?'保存 Key 后即可获取模型列表。':modelDirty?'先保存模型，再测试连接。':'模型保存后从下一家开始使用；已在生成的公司会用原模型完成。'}}</p>
+      </div>
+     </section>
      <section class="settings-card"><div class="set-head"><div class="set-icon chrome"><Chrome :size="21"/></div><div><h2>Chrome 扩展</h2><p>使用当前 Chrome 用户里的 JCtrans 和 WCA 登录。<span v-if="pref.bridgeVersion"> 需要扩展 {{pref.bridgeVersion}}。</span></p></div><span class="pill" :class="bridgeOnline?'done':'missing'">{{bridgeLabel}}</span></div><ol class="instructions"><li>点击下方按钮准备本机扩展。</li><li>已安装：在 <code>chrome://extensions</code> 找到 CHIMON 扩展卡片，点「重新加载」。</li><li>首次安装：开启开发者模式，选择「加载已解压的扩展程序」，只选直接包含 <code>manifest.json</code> 的目录。</li><li>打开 CHIMON 扩展菜单，点「连接工作台」。</li></ol><div class="actions"><div><button class="btn primary" :disabled="!!busy" @click="install"><FolderOpen :size="16"/>准备 Chrome 扩展</button><button class="btn subdued" @click="copy('chrome://extensions')">复制扩展页地址</button></div></div><div v-if="folder"><p class="path" @click="copy(folder)">{{folder}}</p><button class="btn subdued" @click="copy(folder)">复制扩展目录</button></div></section>
      <section class="settings-card">
       <div class="set-head">

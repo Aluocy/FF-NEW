@@ -14,7 +14,7 @@ Windows 单机版。Tauri 2、Vue 3、Rust、SQLite。各人用自己的 Excel�
 
 ## 首次配置和处理 Excel
 
-1. 打开「连接与设置」，填入自己的模型网关 API Key，点击「保存 Key」和「测试连接」。程序固定使用 `https://api.liu-dada.com/v1`、Responses API、`gpt-6.1-sol`、`xhigh`。
+1. 打开「连接与设置」，填入自己的模型网关 API Key，点击「保存 Key」。工作台会从 `https://api.liu-dada.com/v1/models` 读取可见模型。选择「生成模型」，点击「保存模型」和「测试连接」；遇到某个模型返回 502，可换一个并重新测试。不切换时沿用 `gpt-6.1-sol`。工作台使用 Responses API、`xhigh` 和结构化输出，网关列出的模型能否用于写信，以连接测试结果为准。
 2. 点「准备 Chrome 扩展」。程序会把内置扩展释放到 `%LOCALAPPDATA%\ChimonOutreach\chrome-extension` ，路径会显示在设置页，可直接复制。在 Chrome 地址栏输入 `chrome://extensions`，打开开发者模式，点「加载已解压的扩展」，选中这个目录。所选目录须直接包含 `manifest.json`，正确路径只含一层 `chrome-extension`。已经有 CHIMON 扩展卡片时，用卡片上的「重新加载」，不用再点「加载已解压的扩展」。完成后在扩展菜单确认版本和连接状态。
 3. 在加载该扩展的 Chrome 用户中登录 JCtrans 和 WCA，再在扩展菜单点「连接工作台」。绿色状态表示工作台与扩展已连接。每位同事自行操作，你无需逐人授权。若公司 Chrome 策略禁止加载解压扩展，由管理这些设备的公司 IT 放行或安排正式分发；当前包没有上架 Chrome 网上应用店。
 4. 导入 `.xlsx` 并选择工作表。可用「非洲客户表」预设（B 列公司名、N 列来源），也可自选公司名称、搜索来源、会员号、公司网站和表头行。检查预览后导入。邮件模板和自营航线可使用内置资料，也可选择 DOCX、UTF-8 TXT。

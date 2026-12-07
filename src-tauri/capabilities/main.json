@@ -1,1 +1,13 @@
-{"identifier":"main","description":"Local workbook library and Chrome setup","windows":["main"],"permissions":["core:default","dialog:allow-open","dialog:allow-save"]}
+{
+  "identifier": "main",
+  "description": "Local workbook library and Chrome setup",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "dialog:allow-open",
+    "dialog:allow-save",
+    "core:window:allow-close"
+  ]
+}

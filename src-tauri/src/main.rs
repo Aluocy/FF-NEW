@@ -4,6 +4,7 @@ mod channel;
 mod db;
 mod model;
 mod power;
+mod quote;
 mod workbook;
 mod writing;
 
@@ -28,7 +29,11 @@ async fn blocking<T: Send + 'static>(
         .await
         .map_err(err)?
 }
+#[cfg(debug_assertions)]
+static QUOTE_SMOKE_HOME: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 fn home() -> Result<PathBuf> {
+    #[cfg(debug_assertions)]
+    if let Some(p) = QUOTE_SMOKE_HOME.get() { return Ok(p.clone()); }
     #[cfg(test)]
     if let Some(p) = TEST_HOME.with(|h| h.borrow().clone()) {
         return Ok(p);
@@ -87,7 +92,7 @@ struct Settings {
     test_version: bool,
     key_saved: bool,
     base_url: &'static str,
-    model: &'static str,
+    model: String,
     reasoning: &'static str,
     bridge_status: &'static str,
     bridge_version: &'static str,
@@ -103,7 +108,7 @@ async fn settings(app: tauri::AppHandle) -> Result<Settings> {
             test_version: Channel::current() == Channel::Test,
             key_saved: model::key()?.is_some(),
             base_url: model::BASE_URL,
-            model: model::MODEL,
+            model: db::selected_model()?,
             reasoning: model::REASONING,
             bridge_status: db::browser_status(bridge::expected_version())?,
             bridge_version: bridge::expected_version(),
@@ -132,8 +137,17 @@ async fn save_key(api_key: String) -> Result<()> {
     blocking(move || model::save(&api_key)).await
 }
 #[tauri::command]
+async fn list_models() -> Result<Vec<String>> {
+    model::list().await
+}
+#[tauri::command]
+async fn save_model(model: String) -> Result<()> {
+    blocking(move || db::set_model(&model)).await
+}
+#[tauri::command]
 async fn test_model() -> Result<()> {
-    model::test().await
+    let selected = blocking(db::selected_model).await?;
+    model::test(&selected).await
 }
 #[tauri::command]
 async fn inspect(path: String) -> Result<Vec<String>> {
@@ -436,6 +450,14 @@ fn main() {
     let context = tauri::generate_context!();
     Channel::initialize(&context.config().identifier);
     let channel = Channel::current();
+    #[cfg(debug_assertions)]
+    let smoke = channel == Channel::Test && std::env::var_os("CHIMON_QUOTE_SMOKE").is_some();
+    #[cfg(debug_assertions)]
+    let _smoke_data = if smoke {
+        let temp = tempfile::Builder::new().prefix("chimon-quote-smoke-").tempdir().expect("temporary test data directory");
+        let _ = QUOTE_SMOKE_HOME.set(temp.path().to_path_buf());
+        Some(temp)
+    } else { None };
     if let Some(origin) = std::env::args()
         .skip(1)
         .find(|arg| arg.starts_with("chrome-extension://"))
@@ -466,22 +488,29 @@ fn main() {
     }));
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(quote::Windows::default())
         .manage(Worker::default())
         .manage(power::KeepAwake::default())
-        .setup(|app| {
-            db::initialize()
+        .setup(move |app| {
+            quote::store::initialize()
+                .and_then(|_| db::initialize())
                 .and_then(|_| db::recover())
                 .map_err(std::io::Error::other)?;
+            #[cfg(debug_assertions)]
+            if smoke { quote::smoke(app.handle()).map_err(std::io::Error::other)?; }
             app.state::<Worker>().0.store(true, Ordering::Relaxed);
             tauri::async_runtime::spawn(process(app.handle().clone()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            quote::quote_api,
             settings,
             save_key,
             save_concurrency,
             save_lookup_protection,
             save_background_run,
+            list_models,
+            save_model,
             test_model,
             inspect,
             inspect_columns,
@@ -517,9 +546,11 @@ fn main() {
     match result {
         Ok(app) => app.run(move |app, event| match event {
             tauri::RunEvent::WindowEvent {
-                event: tauri::WindowEvent::CloseRequested { .. },
-                ..
-            } => lifecycle(&dir, "window-close-requested"),
+                label, event: tauri::WindowEvent::CloseRequested { .. }, ..
+            } => {
+                if label == "main" { quote::close_all(app); }
+                lifecycle(&dir, "window-close-requested");
+            },
             // Invalidate outstanding attempts before exiting. The lock remains held
             // until process exit, and the bridge can never lease a paused job.
             tauri::RunEvent::ExitRequested { .. } => {
