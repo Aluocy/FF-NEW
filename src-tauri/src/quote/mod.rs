@@ -404,16 +404,26 @@ pub async fn quote_api(
                     close_all(&app);
                     Ok(Value::Null)
                 }
-                "pref" => store::pref(
-                    &user,
-                    val(&args, "key"),
-                    args.get("value").map(|v| v.to_string()).as_deref(),
-                ),
+                "pref" => {
+                    let key = val(&args, "key");
+                    let value = args.get("value").map(Value::to_string);
+                    let saved = store::pref(&user, key, value.as_deref())?;
+                    if key == "desktop-typography" && value.is_some() {
+                        let _ = app.emit("quote-typography-changed", ());
+                    }
+                    Ok(saved)
+                }
                 "float_load" => {
                     let b = binding.ok_or("不是便笺窗口")?;
                     let d = store::get(&user, b.id)?;
                     let zoom = store::pref(&user, &format!("zoom-{label}"), None)?;
-                    Ok(json!({"inquiry":d,"section":b.section,"zoom":zoom.as_f64().unwrap_or(1.)}))
+                    let fonts = store::pref(&user, "desktop-typography", None)?;
+                    let legacy = store::pref(&user, "styles", None)?;
+                    let legacy_section = &legacy[&b.section];
+                    Ok(json!({"inquiry":d,"section":b.section,"zoom":zoom.as_f64().unwrap_or(1.),
+                        "typography":fonts[&b.section],"legacyStyle":{
+                            "font":legacy_section["font"],"size":legacy_section["size"],"spacing":legacy_section["spacing"]
+                        }}))
                 }
                 "float_save" => {
                     let b = binding.ok_or("不是便笺窗口")?;

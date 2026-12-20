@@ -1,0 +1,80 @@
+界面语言|Interface language|Idioma da interface|Idioma de la interfaz|Язык интерфейса|انٹرفیس کی زبان|Интерфейс тілі|لغة الواجهة
+切换界面语言|Switch language|Alterar idioma|Cambiar idioma|Сменить язык|زبان تبدیل کریں|Тілді ауыстыру|تغيير اللغة
+工作空间|Workspace|Área de trabalho|Espacio de trabajo|Рабочая область|کام کی جگہ|Жұмыс кеңістігі|مساحة العمل
+本机工作空间|Local workspace|Área local|Espacio local|Локальная рабочая область|مقامی کام کی جگہ|Жергілікті жұмыс кеңістігі|مساحة العمل المحلية
+系统管理|Administration|Administração|Administración|Администрирование|نظام کا انتظام|Жүйені басқару|إدارة النظام
+系统设置|System settings|Configurações do sistema|Configuración del sistema|Настройки системы|نظام کی ترتیبات|Жүйе баптаулары|إعدادات النظام
+连接与设置|Connections & settings|Conexões e configurações|Conexiones y ajustes|Подключения и настройки|کنکشن اور ترتیبات|Байланыс пен баптаулар|الاتصالات والإعدادات|Conexiones y configuración
+管理本机的模型、浏览器连接与运行设置。|Manage local models, browser connections and runtime settings.|Gerencie modelos, conexões do navegador e opções de execução.|Gestiona modelos, conexiones del navegador y opciones de ejecución.|Управляйте моделями, подключениями браузера и параметрами запуска.|ماڈل، براؤزر کنکشن اور عمل کی ترتیبات سنبھالیں۔|Модельдерді, браузер байланысын және іске қосу баптауларын басқарыңыз.|أدِر النماذج واتصال المتصفح وإعدادات التشغيل.
+（测试版）| (Test)| (Teste)| (Pruebas)| (тест)| (آزمائشی)| (сынақ)| (اختباري)
+Windows 单机版 · v0.1.0|Windows standalone · v0.1.0|Windows local · v0.1.0|Windows local · v0.1.0|Локальная версия Windows · v0.1.0|Windows مقامی ورژن · v0.1.0|Windows жергілікті нұсқасы · v0.1.0|إصدار Windows المحلي · v0.1.0
+已连接|Connected|Conectado|Conectado|Подключено|منسلک|Қосылған|متصل
+未连接|Disconnected|Desconectado|Sin conexión|Нет подключения|غیر منسلک|Қосылмаған|غير متصل
+请重新加载扩展|Reload extension|Recarregar extensão|Recarga la extensión|Перезагрузите расширение|ایکسٹینشن دوبارہ لوڈ کریں|Кеңейтімді қайта жүктеңіз|أعد تحميل الإضافة
+打开|Open|Abrir|Abrir|Открыть|کھولیں|Ашу|فتح
+关闭|Close|Fechar|Cerrar|Закрыть|بند کریں|Жабу|إغلاق
+返回|Back|Voltar|Volver|Назад|واپس|Артқа|رجوع
+取消|Cancel|Cancelar|Cancelar|Отмена|منسوخ کریں|Бас тарту|إلغاء
+保存|Save|Salvar|Guardar|Сохранить|محفوظ کریں|Сақтау|حفظ
+保存设置|Save settings|Salvar configurações|Guardar ajustes|Сохранить настройки|ترتیبات محفوظ کریں|Баптауларды сақтау|حفظ الإعدادات|Guardar configuración
+关闭通知|Dismiss notice|Dispensar aviso|Cerrar aviso|Закрыть уведомление|اطلاع بند کریں|Хабарламаны жабу|إغلاق الإشعار
+关闭错误提示|Dismiss error|Dispensar erro|Cerrar error|Закрыть ошибку|خرابی کا پیغام بند کریں|Қате хабарын жабу|إغلاق رسالة الخطأ
+状态|Status|Status|Estado|Статус|صورتحال|Күйі|الحالة
+来源|Source|Origem|Origen|Источник|ذریعہ|Дереккөз|المصدر
+全部|All|Todos|Todos|Все|سب|Барлығы|الكل
+全部来源|All sources|Todas as origens|Todos los orígenes|Все источники|تمام ذرائع|Барлық дереккөздер|كل المصادر
+已完成|Completed|Concluído|Completado|Выполнено|مکمل|Аяқталды|مكتمل
+已保存|Saved|Salvo|Guardado|Сохранено|محفوظ|Сақталды|تم الحفظ
+已复制|Copied|Copiado|Copiado|Скопировано|کاپی ہو گیا|Көшірілді|تم النسخ
+上一页|Previous page|Página anterior|Página anterior|Предыдущая страница|پچھلا صفحہ|Алдыңғы бет|الصفحة السابقة
+下一页|Next page|Próxima página|Página siguiente|Следующая страница|اگلا صفحہ|Келесі бет|الصفحة التالية
+确认删除|Delete|Excluir|Eliminar|Удалить|حذف کریں|Жою|حذف
+公司|Work|Trabalho|Trabajo|Работа|دفتر|Жұмыс|العمل
+家（晚上）|Home (evening)|Casa (à noite)|Casa (noche)|Дом (вечером)|گھر (شام)|Үй (кешке)|المنزل (مساءً)
+便签|Notes|Notas|Notas|Заметки|نوٹس|Жазбалар|الملاحظات
+打开每日工作便签|Open notes|Abrir notas|Abrir notas|Открыть заметки|نوٹس کھولیں|Жазбаларды ашу|فتح الملاحظات
+点击左侧logo进入便签|Select the plane to open notes|Clique no avião para abrir as notas|Pulsa el avión para abrir las notas|Нажмите на самолёт, чтобы открыть заметки|نوٹس کے لیے جہاز کے نشان پر کلک کریں|Жазбаларды ашу үшін ұшақты басыңыз|اضغط على الطائرة لفتح الملاحظات|Haz clic en el avión para abrir las notas
+选择便签日期|Select notes date|Selecionar data das notas|Elegir la fecha de las notas|Выбрать дату заметок|نوٹس کی تاریخ منتخب کریں|Жазба күнін таңдау|اختيار تاريخ الملاحظات
+便签日期|Notes date|Data das notas|Fecha de las notas|Дата заметок|نوٹس کی تاریخ|Жазба күні|تاريخ الملاحظات
+前一天|Previous day|Dia anterior|Día anterior|Предыдущий день|گزشتہ دن|Алдыңғы күн|اليوم السابق
+后一天|Next day|Dia seguinte|Día siguiente|Следующий день|اگلا دن|Келесі күн|اليوم التالي
+今天|Today|Hoje|Hoy|Сегодня|آج|Бүгін|اليوم
+选择日期|Select date|Selecionar data|Elegir fecha|Выбрать дату|تاریخ منتخب کریں|Күнді таңдау|اختيار التاريخ
+最近记录|Recent dates|Datas recentes|Fechas recientes|Недавние даты|حالیہ تاریخیں|Соңғы күндер|التواريخ الأخيرة
+跳到最近记录|Go to a recent date|Ir a uma data recente|Ir a una fecha reciente|Перейти к недавней дате|حالیہ تاریخ پر جائیں|Соңғы күнге өту|الانتقال إلى تاريخ حديث
+{count} 条待办|{count} pending|{count} pendentes|{count} pendientes|Не выполнено: {count}|{count} باقی|{count} күтілуде|قيد التنفيذ: {count}
+{count} 条已完成|{count} completed|{count} concluídas|{count} completadas|Выполнено: {count}|{count} مکمل|{count} орындалды|مكتمل: {count}
+{count} 条|{count} notes|{count} notas|{count} notas|Заметок: {count}|{count} نوٹس|{count} жазба|الملاحظات: {count}
+之前未完成|Earlier unfinished notes|Notas anteriores pendentes|Notas anteriores pendientes|Незавершённые заметки|پہلے کے نامکمل نوٹس|Бұрынғы аяқталмаған жазбалар|ملاحظات سابقة غير مكتملة
+查看 {date} 的便签|View notes for {date}|Ver notas de {date}|Ver las notas del {date}|Заметки за {date}|{date} کے نوٹس دیکھیں|{date} күнінің жазбаларын көру|عرض ملاحظات {date}
+这里显示最近的 {count} 条，可切换到更早的日期查看其余便签。|Showing the latest {count}. Select an earlier date for more.|Exibindo as {count} mais recentes. Escolha uma data anterior para ver mais.|Se muestran las {count} más recientes. Elige una fecha anterior para ver más.|Показано последних заметок: {count}. Для просмотра остальных выберите более раннюю дату.|تازہ ترین {count} دکھائے جا رہے ہیں۔ مزید کے لیے پرانی تاریخ منتخب کریں۔|Соңғы {count} жазба көрсетілді. Қалғанын көру үшін ертерек күнді таңдаңыз.|تُعرض أحدث {count} ملاحظات. اختر تاريخاً أقدم لعرض البقية.
+移到今天|Move to today|Mover para hoje|Mover a hoy|Перенести на сегодня|آج پر منتقل کریں|Бүгінге ауыстыру|نقل إلى اليوم
+移到这天|Move to this date|Mover para esta data|Mover a esta fecha|Перенести на эту дату|اس تاریخ پر منتقل کریں|Осы күнге ауыстыру|نقل إلى هذا التاريخ
+新增{lane}便签内容|New note: {lane}|Nova nota: {lane}|Nueva nota: {lane}|Новая заметка: {lane}|نیا نوٹ: {lane}|Жаңа жазба: {lane}|ملاحظة جديدة: {lane}
+例如：回客户报价、跟进未确认的舱位|E.g. reply to a quote or follow up on cargo space|Ex.: responder a uma cotação ou verificar espaço de carga|P. ej.: responder a una cotización o confirmar espacio de carga|Например: ответить на запрос ставки, уточнить место на рейсе|مثلاً نرخ کا جواب دیں یا کارگو کی جگہ کی تصدیق کریں|Мысалы: бағаға жауап беру немесе жүк орнын нақтылау|مثلاً: الرد على عرض سعر أو متابعة المساحة على الرحلة
+例如：整理明早要带的资料|E.g. prepare documents for tomorrow morning|Ex.: preparar os documentos para amanhã cedo|P. ej.: preparar la documentación para mañana|Например: подготовить документы на завтра|مثلاً کل صبح کے کاغذات تیار کریں|Мысалы: ертеңге құжаттар дайындау|مثلاً: تجهيز مستندات صباح الغد
+快捷添加|Quick add|Atalho para adicionar|Atajo para añadir|Быстрое добавление|جلد شامل کریں|Жылдам қосу|إضافة سريعة|Atajo para agregar
+添加便签|Add note|Adicionar nota|Añadir nota|Добавить заметку|نوٹ شامل کریں|Жазба қосу|إضافة ملاحظة|Agregar nota
+待办已清空。|All tasks are done.|Todas as tarefas foram concluídas.|Todas las tareas están completadas.|Все дела выполнены.|تمام کام مکمل ہیں۔|Барлық тапсырма орындалды.|اكتملت كل المهام.
+这天还没有待办。|No tasks for this day yet.|Ainda não há tarefas para este dia.|Aún no hay tareas para este día.|На этот день пока нет дел.|اس دن کے لیے ابھی کوئی کام نہیں۔|Бұл күні әлі тапсырма жоқ.|لا توجد مهام لهذا اليوم بعد.
+重新读取|Reload|Recarregar|Volver a cargar|Загрузить снова|دوبارہ لوڈ کریں|Қайта жүктеу|إعادة التحميل
+正在读取便签…|Loading notes…|Carregando notas…|Cargando notas…|Загрузка заметок…|نوٹس لوڈ ہو رہے ہیں…|Жазбалар жүктелуде…|جارٍ تحميل الملاحظات…
+保存在此电脑|Stored on this computer|Armazenado neste computador|Guardado en este ordenador|Хранится на этом компьютере|اس کمپیوٹر پر محفوظ ہے|Осы компьютерде сақталған|محفوظ على هذا الجهاز|Guardado en esta computadora
+编辑便签内容|Edit note text|Editar o texto da nota|Editar el texto de la nota|Изменить текст заметки|نوٹ کا متن تبدیل کریں|Жазба мәтінін өңдеу|تحرير نص الملاحظة
+恢复为待办|Mark as pending|Marcar como pendente|Marcar como pendiente|Вернуть в незавершённые|زیر التوا نشان لگائیں|Күтілуге қайтару|إعادة إلى المهام المفتوحة
+标记完成|Mark complete|Marcar como concluído|Marcar como completada|Отметить выполненной|مکمل نشان لگائیں|Орындалды деп белгілеу|وضع علامة مكتمل
+删除这张便签？|Delete this note?|Excluir esta nota?|¿Eliminar esta nota?|Удалить эту заметку?|یہ نوٹ حذف کریں؟|Осы жазбаны жою керек пе?|حذف هذه الملاحظة؟
+置顶便签|Pin note|Fixar nota|Fijar nota|Закрепить заметку|نوٹ اوپر رکھیں|Жазбаны бекіту|تثبيت الملاحظة
+取消置顶|Unpin|Desafixar|Desfijar|Открепить|پن ہٹائیں|Бекітуді алу|إلغاء التثبيت
+编辑便签|Edit note|Editar nota|Editar nota|Изменить заметку|نوٹ تبدیل کریں|Жазбаны өңдеу|تحرير الملاحظة
+删除便签|Delete note|Excluir nota|Eliminar nota|Удалить заметку|نوٹ حذف کریں|Жазбаны жою|حذف الملاحظة
+便签已保存|Note saved|Nota salva|Nota guardada|Заметка сохранена|نوٹ محفوظ ہو گیا|Жазба сақталды|تم حفظ الملاحظة
+便签已更新|Note updated|Nota atualizada|Nota actualizada|Заметка обновлена|نوٹ اپ ڈیٹ ہو گیا|Жазба жаңартылды|تم تحديث الملاحظة
+已标记完成|Marked complete|Marcada como concluída|Marcada como completada|Отмечено выполненным|مکمل نشان لگا دیا|Орындалды деп белгіленді|تم وضع علامة مكتمل
+已恢复待办|Marked pending|Marcada como pendente|Marcada como pendiente|Снова в незавершённых|دوبارہ زیر التوا|Күтілуге қайтарылды|أُعيدت إلى المهام المفتوحة
+已置顶|Pinned|Fixado|Fijado|Закреплено|پن ہو گیا|Бекітілді|تم التثبيت
+已取消置顶|Unpinned|Desafixado|Desfijado|Откреплено|پن ہٹا دیا گیا|Бекіту алынды|أُلغي التثبيت
+已移到 {date}|Moved to {date}|Movida para {date}|Movida al {date}|Перенесено на {date}|{date} پر منتقل ہو گیا|{date} күніне ауыстырылды|نُقلت إلى {date}
+便签已删除|Note deleted|Nota excluída|Nota eliminada|Заметка удалена|نوٹ حذف ہو گیا|Жазба жойылды|تم حذف الملاحظة
+切换到浅色模式|Switch to light mode|Mudar para o modo claro|Cambiar al modo claro|Включить светлую тему|روشن موڈ پر جائیں|Ашық режимге ауысу|التبديل إلى الوضع الفاتح
+切换到深色模式|Switch to dark mode|Mudar para o modo escuro|Cambiar al modo oscuro|Включить тёмную тему|تاریک موڈ پر جائیں|Күңгірт режимге ауысу|التبديل إلى الوضع الداكن

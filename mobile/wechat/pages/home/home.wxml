@@ -1,0 +1,26 @@
+<view class="page">
+<view class="heading">CHIMON · 移动工作台（测试）</view>
+<view wx:if="{{!connected}}" class="panel"><input placeholder="https://测试域名" data-field="url" value="{{url}}" bindinput="input"/><input password placeholder="测试访问码" data-field="code" value="{{code}}" bindinput="input"/><button disabled="{{busy}}" bindtap="connect">连接测试版</button></view>
+<block wx:else>
+<view class="row"><button data-tab="daily" bindtap="switchTab" disabled="{{busy}}">每日工作</button><button data-tab="quote" bindtap="switchTab" disabled="{{busy}}">询盘</button><button data-tab="work" bindtap="switchTab" disabled="{{busy}}">开发信</button></view>
+<button size="mini" bindtap="reload" disabled="{{busy}}">刷新</button>
+<block wx:if="{{tab==='daily'}}">
+<view class="panel row"><picker mode="date" value="{{day}}" bindchange="selectDay">{{day}} · 选日期</picker><button size="mini" bindtap="today">今天</button></view>
+<view wx:if="{{editId}}" class="panel"><view class="heading">编辑便签</view><textarea maxlength="2000" value="{{editText}}" data-field="editText" bindinput="input"/><view class="row"><button size="mini" bindtap="saveNote" disabled="{{busy}}">保存</button><button size="mini" bindtap="closeNote" disabled="{{busy}}">取消</button></view></view>
+<view wx:if="{{earlier.length}}" class="panel"><view class="heading">之前未完成</view><view wx:for="{{earlier}}" wx:key="id" class="record"><text>{{item.day}} · {{item.lane==='company'?'公司':'家（晚上）'}}</text><view>{{item.text}}</view><button size="mini" data-kind="moveForward" data-id="{{item.id}}" bindtap="noteAction" disabled="{{busy}}">移到选中日期</button></view></view>
+<view class="panel"><view class="heading">公司</view><textarea maxlength="2000" value="{{companyDraft}}" data-field="companyDraft" placeholder="添加公司便签" bindinput="input"/><button size="mini" data-lane="company" bindtap="add" disabled="{{busy}}">添加</button><template is="notes" data="{{notes:companyNotes,busy:busy}}"/></view>
+<view class="panel"><view class="heading">家（晚上）</view><textarea maxlength="2000" value="{{homeDraft}}" data-field="homeDraft" placeholder="添加家中便签" bindinput="input"/><button size="mini" data-lane="home" bindtap="add" disabled="{{busy}}">添加</button><template is="notes" data="{{notes:homeNotes,busy:busy}}"/></view>
+</block>
+<block wx:elif="{{tab==='quote'}}">
+<view wx:if="{{!user}}" class="panel"><view>使用电脑测试版的询盘账号</view><input placeholder="用户名" data-field="username" value="{{username}}" bindinput="input"/><input password placeholder="密码" data-field="password" value="{{password}}" bindinput="input"/><button bindtap="login" disabled="{{busy}}">登录</button></view>
+<block wx:else><view class="row"><button size="mini" bindtap="newQuote" disabled="{{busy}}">新建询盘</button><button size="mini" bindtap="logout" disabled="{{busy}}">退出询盘</button></view>
+<view wx:if="{{record}}" class="panel"><input placeholder="询盘标题" maxlength="200" data-field="record.title" value="{{record.title}}" bindinput="input"/><label wx:for="{{sections}}" wx:key="key">{{item.label}}<textarea maxlength="-1" value="{{item.text}}" data-index="{{index}}" bindinput="section"/></label><view class="row"><button size="mini" bindtap="saveQuote" disabled="{{busy}}">保存</button><button wx:if="{{user.isSupervisor&&record.id}}" size="mini" bindtap="review" disabled="{{busy}}">{{record.approved?'撤销审核':'标记已审核'}}</button></view></view>
+<view wx:for="{{quotes}}" wx:key="id" class="panel" data-id="{{item.id}}" bindtap="openQuote"><view>{{item.title}}</view><text>{{item.approved?'已审核':'未审核'}} · {{item.stage}}</text></view></block>
+</block>
+<block wx:else><view class="panel"><view class="work-heading"><view class="heading">开发信工作簿</view><image class="route-mark" src="/assets/route-mark.svg" mode="aspectFit" aria-hidden="true"/></view><text>文件操作和任务执行请在电脑完成。</text><view wx:for="{{jobs}}" wx:key="id" class="record" data-id="{{item.id}}" bindtap="selectJob">{{item.name}} · {{item.done}} / {{item.total}}</view></view>
+<view wx:if="{{workbook}}" class="panel"><view wx:for="{{workbook.companies}}" wx:key="id" class="record" data-id="{{item.id}}" bindtap="selectFirm">{{item.name}}</view><view class="row"><button size="mini" data-delta="{{-25}}" bindtap="pageJob" disabled="{{!workbook.offset||busy}}">上一页</button><button size="mini" data-delta="{{25}}" bindtap="pageJob" disabled="{{workbook.offset+25>=workbook.matched||busy}}">下一页</button></view></view>
+<view wx:if="{{firm}}" class="panel record"><view class="heading">{{firm.name}}</view><view>{{firm.subject}}</view><text selectable>{{firm.body||'暂无稿件'}}</text></view></block>
+</block>
+<view wx:if="{{error}}" class="panel error">{{error}}</view>
+</view>
+<template name="notes"><view wx:for="{{notes}}" wx:key="id" class="record"><text class="{{item.done?'done':''}}">{{item.text}}</text><view class="row"><button size="mini" data-id="{{item.id}}" data-kind="setDone" data-value="{{item.done}}" bindtap="noteAction" disabled="{{busy}}">{{item.done?'恢复待办':'完成'}}</button><button size="mini" data-id="{{item.id}}" data-kind="setPinned" data-value="{{item.pinned}}" bindtap="noteAction" disabled="{{busy}}">{{item.pinned?'取消置顶':'置顶'}}</button><button size="mini" data-id="{{item.id}}" bindtap="openNote" disabled="{{busy}}">编辑</button><button size="mini" data-id="{{item.id}}" bindtap="deleteNote" disabled="{{busy}}">删除</button></view></view></template>

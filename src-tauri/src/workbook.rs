@@ -592,12 +592,72 @@ fn extend_ref(v: &str, last: usize) -> String {
     let row = b.trim_start_matches(|c: char| c.is_ascii_alphabetic());
     format!("{a}:{}{row}", col(last.max(col_index(b))))
 }
+
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ExportMode {
+    #[default]
+    All,
+    Success,
+    Failure,
+}
+
+struct RowSelection {
+    header: usize,
+    last: usize,
+    kept: Vec<usize>,
+    compact: bool,
+}
+impl RowSelection {
+    fn includes(&self, row: usize) -> bool {
+        row <= self.header || row > self.last || self.kept.binary_search(&row).is_ok()
+    }
+    fn through(&self, row: usize) -> usize {
+        if row <= self.header {
+            return row;
+        }
+        self.header + self.kept.partition_point(|&old| old <= row) + row.saturating_sub(self.last)
+    }
+    fn position(&self, row: usize) -> usize {
+        if self.compact { self.through(row) } else { row }
+    }
+    fn reference(&self, reference: &str) -> Option<String> {
+        fn cell(s: &str) -> Option<(&str, usize)> {
+            let (column, row) = s.split_at(s.bytes().take_while(u8::is_ascii_alphabetic).count());
+            Some((column, row.parse().ok()?))
+        }
+        let parsed = if let Some((first, last)) = reference.split_once(':') {
+            cell(first).zip(cell(last))
+        } else {
+            cell(reference).map(|c| (c, c))
+        };
+        let Some(((left, first), (right, last))) = parsed else {
+            return Some(reference.to_owned());
+        };
+        let before = self.through(first.saturating_sub(1));
+        let end = self.through(last);
+        if before >= end {
+            return None;
+        }
+        if !self.compact {
+            return Some(reference.to_owned());
+        }
+        let start = before + 1;
+        Some(if start == end && left == right {
+            format!("{left}{start}")
+        } else {
+            format!("{left}{start}:{right}{end}")
+        })
+    }
+}
+
 pub fn export(
     source: &Path,
     target: &Path,
     sheet: &str,
     book: &Book,
     letters: &BTreeMap<usize, (String, String, Option<i64>)>,
+    mode: ExportMode,
 ) -> Result<()> {
     let mut z = ZipArchive::new(File::open(source).map_err(err)?).map_err(err)?;
     let wx = entry(&mut z, "xl/workbook.xml")?;
@@ -617,37 +677,108 @@ pub fn export(
         .ok_or("工作表路径不存在")?;
     let raw = entry(&mut z, &sheet_path)?;
     let d = Document::parse(&raw).map_err(err)?;
+    let sheet_root = d.root_element();
+    let selection = (mode != ExportMode::All).then(|| RowSelection {
+        header: book.header,
+        last: book.rows.last().map_or(book.header, |r| r.num),
+        kept: letters.keys().copied().collect(),
+        // Leave addresses stable for sheets with drawings, formulas, merged cells,
+        // or other features whose references aren't just a simple row range.
+        compact: !d.descendants().any(|n| n.has_tag_name("f"))
+            && !wd.descendants().any(|n| n.has_tag_name("definedName"))
+            && sheet_root.children().filter(Node::is_element).all(|n| {
+                matches!(
+                    n.tag_name().name(),
+                    "sheetPr"
+                        | "dimension"
+                        | "sheetViews"
+                        | "sheetFormatPr"
+                        | "cols"
+                        | "sheetData"
+                        | "autoFilter"
+                        | "hyperlinks"
+                        | "phoneticPr"
+                        | "pageMargins"
+                        | "pageSetup"
+                        | "headerFooter"
+                        | "printOptions"
+                        | "tableParts"
+                )
+            }),
+    });
+    let write_drafts = mode != ExportMode::Failure;
     let columns = [book.body_col, book.subject_col, book.round_col];
     let last = *columns.iter().max().unwrap();
-    if last >= 16384 {
+    if write_drafts && last >= 16384 {
         return Err("工作表没有足够的列写入开发信和版本。".into());
     }
     let mut edits = vec![];
     let mut written = 0;
-    for row in d.descendants().filter(|n| n.has_tag_name("row")) {
+    let sheet_data = sheet_root
+        .children()
+        .find(|n| n.has_tag_name("sheetData"))
+        .ok_or("工作表缺少数据区")?;
+    for row in sheet_data.children().filter(|n| n.has_tag_name("row")) {
         let Some(r) = row.attribute("r").and_then(|x| x.parse::<usize>().ok()) else {
             continue;
         };
-        let version;
-        let values = if r == book.header {
-            DRAFT_HEADERS
-        } else if let Some((body, subject, round)) = letters.get(&r) {
-            version = round.map(|n| format!("V{n}")).unwrap_or_default();
-            [body.as_str(), subject.as_str(), version.as_str()]
-        } else {
+        if let Some(filter) = &selection
+            && !filter.includes(r)
+        {
+            let replacement = if filter.compact {
+                String::new()
+            } else {
+                let tag = tagged(&raw, row, "row");
+                format!("<{tag} r=\"{r}\" hidden=\"1\"/>")
+            };
+            edits.push((row.range(), replacement));
             continue;
-        };
-        written += 1;
-        let mut vals = columns.into_iter().zip(values).collect::<Vec<_>>();
-        vals.sort_by_key(|v| v.0);
+        }
+        let record = letters.get(&r);
+        let draft_row = r == book.header || record.is_some();
+        written += usize::from(draft_row);
+        let output_row = selection.as_ref().map_or(r, |filter| filter.position(r));
+        if output_row != r {
+            set_attr(row, "r", output_row.to_string(), &mut edits);
+        }
+        if selection.is_some() && record.is_some() {
+            set_attr(row, "hidden", "0".into(), &mut edits);
+        }
         let children = row
             .children()
             .filter(|n| n.has_tag_name("c"))
             .filter_map(|n| n.attribute("r").map(|v| (col_index(v), n)))
             .collect::<Vec<_>>();
+        for &(c, node) in &children {
+            if columns.contains(&c) && draft_row {
+                if write_drafts {
+                    continue; // The replacement cell will use output_row.
+                }
+                if record.is_some() {
+                    edits.push((node.range(), String::new()));
+                    continue;
+                }
+            }
+            if output_row != r {
+                set_attr(node, "r", format!("{}{output_row}", col(c)), &mut edits);
+            }
+        }
+        if !write_drafts || !draft_row {
+            continue;
+        }
+        let version;
+        let values = if let Some((body, subject, round)) = record {
+            version = round.map(|n| format!("V{n}")).unwrap_or_default();
+            [body.as_str(), subject.as_str(), version.as_str()]
+        } else {
+            DRAFT_HEADERS
+        };
+        let mut vals = columns.into_iter().zip(values).collect::<Vec<_>>();
+        vals.sort_by_key(|v| v.0);
         for (c, v) in vals {
+            let cell = text_cell(&raw, row, output_row, c, v);
             if let Some((_, old)) = children.iter().find(|(i, _)| *i == c) {
-                edits.push((old.range(), text_cell(&raw, row, r, c, v)));
+                edits.push((old.range(), cell));
             } else {
                 let at = match children.iter().find(|(i, _)| *i > c) {
                     Some((_, n)) => n.range().start,
@@ -656,7 +787,7 @@ pub fn export(
                         .map(|(_, n)| n.range().end)
                         .unwrap_or(closing(&raw, row)?),
                 };
-                edits.push((at..at, text_cell(&raw, row, r, c, v)));
+                edits.push((at..at, cell));
             }
         }
         if let Some((a, b)) = row.attribute("spans").and_then(|v| v.split_once(':')) {
@@ -671,9 +802,44 @@ pub fn export(
     if written != 1 + letters.len() {
         return Err("有结果行无法在原工作表中定位".into());
     }
-    if let Some(n) = d.descendants().find(|n| n.has_tag_name("dimension")) {
+    if let Some(n) = sheet_root.children().find(|n| n.has_tag_name("dimension")) {
         if let Some(v) = n.attribute("ref") {
-            set_attr(n, "ref", extend_ref(v, last), &mut edits);
+            let v = selection
+                .as_ref()
+                .and_then(|filter| filter.reference(v))
+                .unwrap_or_else(|| v.to_owned());
+            set_attr(
+                n,
+                "ref",
+                if write_drafts {
+                    extend_ref(&v, last)
+                } else {
+                    v
+                },
+                &mut edits,
+            );
+        }
+    }
+    if let Some(filter) = &selection {
+        if let Some(links) = sheet_root.children().find(|n| n.has_tag_name("hyperlinks")) {
+            let start = edits.len();
+            let mut retained = false;
+            for link in links.children().filter(Node::is_element) {
+                match link.attribute("ref").and_then(|v| filter.reference(v)) {
+                    Some(reference) => {
+                        retained = true;
+                        set_attr(link, "ref", reference, &mut edits);
+                    }
+                    None => edits.push((link.range(), String::new())),
+                }
+            }
+            if !retained {
+                edits.truncate(start);
+                edits.push((links.range(), String::new()));
+            }
+        }
+        if let Some(node) = sheet_root.children().find(|n| n.has_tag_name("autoFilter")) {
+            export_filter(node, filter, None, &mut edits);
         }
     }
     let mut parts = HashMap::from([(sheet_path.clone(), changes(&raw, edits)?)]);
@@ -697,17 +863,40 @@ pub fn export(
                 .parse::<usize>()
                 .unwrap_or(0);
             let right = col_index(end);
-            if start_row != book.header || col_index(start) > 1 || right < 13 || last <= right {
-                continue;
+            let extend = write_drafts
+                && start_row == book.header
+                && col_index(start) <= 1
+                && right >= 13
+                && last > right
+                && columns.iter().all(|&c| c <= right + columns.len());
+            let mut e = vec![];
+            if let Some(filter) = &selection {
+                if let Some(reference) = filter.reference(refer) {
+                    set_attr(
+                        root,
+                        "ref",
+                        if extend {
+                            extend_ref(&reference, last)
+                        } else {
+                            reference
+                        },
+                        &mut e,
+                    );
+                }
+                if let Some(f) = root.children().find(|n| n.has_tag_name("autoFilter")) {
+                    export_filter(f, filter, extend.then_some(last), &mut e);
+                }
             }
-            if columns.iter().any(|&c| c > right + columns.len()) {
+            if !extend {
+                if !e.is_empty() {
+                    parts.insert(p.clone(), changes(&t, e)?);
+                }
                 continue;
             }
             let tc = root
                 .children()
                 .find(|n| n.has_tag_name("tableColumns"))
                 .ok_or("缺少表格列")?;
-            let mut e = vec![];
             let existing = tc
                 .children()
                 .filter(|n| n.has_tag_name("tableColumn"))
@@ -736,10 +925,12 @@ pub fn export(
                 (existing.len() + last - right).to_string(),
                 &mut e,
             );
-            set_attr(root, "ref", extend_ref(refer, last), &mut e);
-            if let Some(f) = root.children().find(|n| n.has_tag_name("autoFilter")) {
-                if let Some(v) = f.attribute("ref") {
-                    set_attr(f, "ref", extend_ref(v, last), &mut e);
+            if selection.is_none() {
+                set_attr(root, "ref", extend_ref(refer, last), &mut e);
+                if let Some(f) = root.children().find(|n| n.has_tag_name("autoFilter")) {
+                    if let Some(v) = f.attribute("ref") {
+                        set_attr(f, "ref", extend_ref(v, last), &mut e);
+                    }
                 }
             }
             parts.insert(p.clone(), changes(&t, e)?);
@@ -772,4 +963,28 @@ pub fn export(
     tmp.persist(target)
         .map_err(|e| format!("无法保存结果，请关闭已打开的 Excel 副本：{}", e.error))?;
     Ok(())
+}
+
+fn export_filter(
+    node: Node<'_, '_>,
+    rows: &RowSelection,
+    last_col: Option<usize>,
+    edits: &mut Vec<Edit>,
+) {
+    if let Some(reference) = node.attribute("ref").and_then(|v| rows.reference(v)) {
+        let reference = if let Some(last) = last_col {
+            extend_ref(&reference, last)
+        } else {
+            reference
+        };
+        set_attr(node, "ref", reference, edits);
+        for child in node
+            .children()
+            .filter(|n| n.has_tag_name("filterColumn") || n.has_tag_name("sortState"))
+        {
+            edits.push((child.range(), String::new()));
+        }
+    } else {
+        edits.push((node.range(), String::new()));
+    }
 }

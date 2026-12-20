@@ -1,4 +1,5 @@
 import {invoke} from '@tauri-apps/api/core';
+import {mobile, mobileInvoke} from '../mobile/client';
 export type User={id:number;username:string;isAdmin:boolean;isSupervisor:boolean;active:boolean};
 export type Block={html:string;text:string};
 export type Rate={supplier:string;origin:string;airline:string;destination:string;band:string;price:string;sellPrice:string;currency:string;unit:string;validUntil:string;note:string;confirmed:boolean;kind:string};
@@ -6,7 +7,7 @@ export type Inquiry={id:number;revision:number;owner:number;ownerName:string;tit
 export const sections=[['original','客户询盘原文'],['goods','整理后的货物信息'],['businessAsk','问商务的文案'],['truckAsk','问卡车的文案'],['business','商务回复原文'],['truck','卡车回复原文'],['reply','客户报价回复']] as const;
 export type Section=typeof sections[number][0];
 export const native='__TAURI_INTERNALS__' in window;
-export async function call<T=unknown>(action:string,args:Record<string,unknown>={},token?:string):Promise<T>{if(!native)throw new Error('请在 Windows 测试版中使用询盘功能。');return invoke<T>('quote_api',{action,args,token:token??null})}
+export async function call<T=unknown>(action:string,args:Record<string,unknown>={},token?:string):Promise<T>{const payload={action,args,token:token??null};if(mobile)return mobileInvoke<T>('quote_api',payload);if(!native)throw new Error('请在 Windows 测试版中使用询盘功能。');return invoke<T>('quote_api',payload)}
 export function blank():Inquiry{const t=new Date();const date=new Date(t.getTime()-t.getTimezoneOffset()*60000).toISOString().slice(0,16);return{id:0,revision:0,owner:0,ownerName:'',title:'',customer:'',source:'邮件',contact:'',received:date,route:'',cargo:'',stage:'待整理',note:'',sections:Object.fromEntries(sections.map(([k])=>[k,{html:'',text:''}])) as Inquiry['sections'],rates:[],approved:false,updated:0}}
 export function clone<T>(x:T):T{return JSON.parse(JSON.stringify(x))}
 export function emptyRate(kind='air'):Rate{return {supplier:'',origin:'',airline:'',destination:'',band:'',price:'',sellPrice:'',currency:'',unit:'',validUntil:'',note:'',confirmed:false,kind}}

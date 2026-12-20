@@ -1,0 +1,18 @@
+.mobile-shell{max-width:920px;margin:0 auto;padding:12px clamp(12px,3vw,25px) 24px}
+body:has(.mobile-shell){min-width:320px}
+.mobile-header{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--ui-edge);padding:3px 0 9px;margin-bottom:12px}
+.mobile-header small{color:var(--muted);font-size:11px;margin-top:2px}
+.mobile-header .btn{margin-left:auto}
+.mobile-tabs{display:flex;gap:5px;justify-content:space-between;margin-bottom:12px;border-bottom:1px solid var(--ui-edge)}
+.mobile-tabs button{display:flex;flex:1;align-items:center;justify-content:center;gap:4px;padding:9px 4px;border:0;border-bottom:2px solid transparent;background:none;font-size:12px;white-space:nowrap}
+.mobile-tabs button[aria-current]{border-bottom-color:var(--pink);background:var(--ui-selected);color:var(--ui-highlight)}
+.mobile-card{padding:13px;border:1px solid var(--ui-edge);border-top-color:var(--ui-lip);border-radius:4px;background:var(--ui-paper);margin-bottom:10px;box-shadow:var(--ui-bevel)}
+.mobile-work-title{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mobile-work-title .hero-route-mark{width:70px}
+.mobile-card p{color:var(--muted);font-size:13px;line-height:1.6;margin:5px 0 10px}
+.mobile-unlock{max-width:425px;margin:16px auto}
+.mobile-record{display:block;width:100%;padding:10px 6px;border:0;border-bottom:1px solid var(--ui-edge);background:none;text-align:left;overflow-wrap:anywhere}
+.mobile-record small{color:var(--muted);margin-top:4px}
+.mobile-draft{overflow-wrap:anywhere;white-space:pre-wrap}
+.mobile-draft>div,.mobile-paging{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.mobile-error{margin-top:10px;padding:8px 10px;border:1px solid #80516c;background:#402735;color:#ffd5e7;border-radius:4px;overflow-wrap:anywhere}

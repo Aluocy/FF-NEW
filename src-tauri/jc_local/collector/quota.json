@@ -1,0 +1,6 @@
+{
+  "requests_per_24h": 1600,
+  "company_details_per_24h": 1200,
+  "requests_per_run": 650,
+  "max_run_minutes": 540
+}

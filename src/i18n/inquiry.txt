@@ -1,0 +1,242 @@
+询盘与报价|Inquiries & quotes|Consultas e cotações|Consultas y presupuestos|Запросы и ставки|استفسارات اور نرخ|Сұраулар мен бағалар|الاستفسارات وعروض الأسعار|Consultas y cotizaciones
+询盘便笺|Inquiry note|Nota da consulta|Nota de consulta|Заметка по запросу|استفسار کا نوٹ|Сұрау жазбасы|ملاحظة الاستفسار
+询盘台账|Inquiry log|Registro de consultas|Registro de consultas|Журнал запросов|استفسارات کا رجسٹر|Сұраулар журналы|سجل الاستفسارات
+询盘模块|Inquiry modules|Módulos de consulta|Módulos de consultas|Разделы запросов|استفسار کے حصے|Сұрау бөлімдері|أقسام الاستفسارات
+正在打开询盘工作台…|Opening inquiry desk…|Abrindo central de consultas…|Abriendo el área de consultas…|Открытие журнала запросов…|استفسار ڈیسک کھل رہا ہے…|Сұрау бөлімі ашылуда…|جارٍ فتح مساحة الاستفسارات…
+登录询盘工作台|Sign in to inquiries|Entrar na central de consultas|Iniciar sesión en consultas|Вход в журнал запросов|استفسارات میں لاگ ان کریں|Сұраулар бөліміне кіру|تسجيل الدخول إلى الاستفسارات
+建立询盘管理员账号|Set up an inquiry administrator|Configurar administrador de consultas|Configurar administrador de consultas|Создать администратора запросов|استفسار کا منتظم بنائیں|Сұраулар әкімшісін жасау|إنشاء حساب مسؤول الاستفسارات
+首次使用时请创建管理员账号，之后可添加同事并指定主管。|Create an administrator account first. Then you can add colleagues and assign a supervisor.|Crie primeiro uma conta de administrador. Depois, adicione colegas e indique um supervisor.|Crea primero una cuenta de administrador. Después puedes añadir compañeros y asignar un supervisor.|Сначала создайте администратора. Затем добавьте коллег и назначьте руководителя.|پہلے منتظم اکاؤنٹ بنائیں، پھر ساتھی شامل کریں اور نگران مقرر کریں۔|Алдымен әкімші тіркелгісін жасаңыз. Одан кейін әріптестерді қосып, жетекші тағайындаңыз.|أنشئ حساب مسؤول أولاً، ثم أضف زملاءك وعيّن مشرفاً.
+使用个人工作账号登录。|Sign in with your work account.|Entre com a sua conta de trabalho.|Inicia sesión con tu cuenta de trabajo.|Войдите с рабочей учётной записью.|اپنے کام کے اکاؤنٹ سے لاگ ان کریں۔|Жұмыс тіркелгісімен кіріңіз.|سجّل الدخول باستخدام حساب العمل.
+用户名|Username|Usuário|Usuario|Имя пользователя|صارف کا نام|Пайдаланушы аты|اسم المستخدم
+密码|Password|Senha|Contraseña|Пароль|پاس ورڈ|Құпиясөз|كلمة المرور
+在此设备上记住密码|Remember password on this device|Lembrar senha neste dispositivo|Recordar contraseña en este dispositivo|Запомнить пароль на этом устройстве|اس ڈیوائس پر پاس ورڈ یاد رکھیں|Осы құрылғыда құпиясөзді есте сақтау|تذكّر كلمة المرور على هذا الجهاز
+30 天内免登录|Stay signed in for 30 days|Manter sessão por 30 dias|Mantener la sesión durante 30 días|Оставаться в системе 30 дней|30 دن تک لاگ ان رہیں|30 күн жүйеде қалу|البقاء مسجلاً لمدة 30 يوماً
+正在登录…|Signing in…|Entrando…|Iniciando sesión…|Вход…|لاگ ان ہو رہا ہے…|Кіруде…|جارٍ تسجيل الدخول…
+创建管理员账号|Create administrator|Criar administrador|Crear administrador|Создать администратора|منتظم اکاؤنٹ بنائیں|Әкімші тіркелгісін жасау|إنشاء حساب مسؤول
+登录|Sign in|Entrar|Iniciar sesión|Войти|لاگ ان|Кіру|تسجيل الدخول
+本机账号 · 询盘保存在此设备|Local account · Inquiries are stored here|Conta local · Consultas salvas neste dispositivo|Cuenta local · Consultas guardadas en este dispositivo|Локальная учётная запись · Запросы хранятся здесь|مقامی اکاؤنٹ · استفسارات یہاں محفوظ ہیں|Жергілікті тіркелгі · Сұраулар осы құрылғыда|حساب محلي · تُحفظ الاستفسارات على هذا الجهاز
+供应商与航线|Suppliers & routes|Fornecedores e rotas|Proveedores y rutas|Поставщики и маршруты|سپلائر اور روٹس|Жеткізушілер мен бағыттар|الموردون والمسارات
+字体与模板|Fonts & templates|Fontes e modelos|Fuentes y plantillas|Шрифты и шаблоны|فونٹس اور سانچے|Қаріптер мен үлгілер|الخطوط والقوالب
+账号管理|Manage accounts|Gerenciar contas|Gestionar cuentas|Управление учётными записями|اکاؤنٹس کا انتظام|Тіркелгілерді басқару|إدارة الحسابات
+我的账号|My account|Minha conta|Mi cuenta|Моя учётная запись|میرا اکاؤنٹ|Менің тіркелгім|حسابي
+管理员|Administrator|Administrador|Administrador|Администратор|منتظم|Әкімші|مسؤول
+主管|Supervisor|Supervisor|Supervisor|Руководитель|نگران|Жетекші|مشرف
+业务员|Staff|Equipe|Personal|Сотрудник|عملہ|Қызметкер|موظف
+退出询盘账号|Sign out of inquiries|Sair da central de consultas|Cerrar sesión en consultas|Выйти из журнала запросов|استفسارات سے لاگ آؤٹ کریں|Сұраулар бөлімінен шығу|تسجيل الخروج من الاستفسارات
+按收件时间查找询盘、报价和审核记录。|Find inquiries, quotes and reviews by receipt date.|Encontre consultas, cotações e revisões pela data de recebimento.|Busca consultas, presupuestos y revisiones por fecha de recepción.|Ищите запросы, ставки и проверки по дате получения.|استفسارات، نرخ اور جائزے وصولی کی تاریخ سے تلاش کریں۔|Сұрауларды, бағаларды және тексерулерді алынған күні бойынша табыңыз.|ابحث عن الاستفسارات والأسعار والمراجعات حسب تاريخ الاستلام.|Busca consultas, cotizaciones y revisiones por fecha de recepción.
+新建询盘|New inquiry|Nova consulta|Nueva consulta|Новый запрос|نیا استفسار|Жаңа сұрау|استفسار جديد
+新询盘|New inquiry|Nova consulta|Nueva consulta|Новый запрос|نیا استفسار|Жаңа сұрау|استفسار جديد
+搜索询盘、开发信、客户、备注…|Search inquiries, outreach, customers, notes…|Pesquisar consultas, mensagens, clientes e notas…|Buscar consultas, correos, clientes y notas…|Поиск запросов, писем, клиентов и заметок…|استفسارات، ای میلز، کلائنٹس اور نوٹس تلاش کریں…|Сұрауларды, хаттарды, клиенттерді, жазбаларды іздеу…|ابحث في الاستفسارات والرسائل والعملاء والملاحظات…
+搜索全部可见业务内容|Search all visible records|Pesquisar todos os registros visíveis|Buscar todos los registros visibles|Поиск по доступным записям|تمام دستیاب ریکارڈ تلاش کریں|Барлық қолжетімді жазбаларды іздеу|البحث في كل السجلات المتاحة
+按日|By day|Por dia|Por día|По дням|دن کے لحاظ سے|Күн бойынша|حسب اليوم
+按月|By month|Por mês|Por mes|По месяцам|ماہ کے لحاظ سے|Ай бойынша|حسب الشهر
+审核状态|Review status|Estado da revisão|Estado de revisión|Статус проверки|جائزے کی حالت|Тексеру күйі|حالة المراجعة
+未审核|Pending review|Pendente de revisão|Pendiente de revisión|Не проверено|جائزہ باقی|Тексерілмеген|بانتظار المراجعة
+已审核|Reviewed|Revisado|Revisado|Проверено|جائزہ مکمل|Тексерілді|تمت المراجعة
+没有匹配的询盘|No matching inquiries|Nenhuma consulta encontrada|No hay consultas coincidentes|Подходящих запросов нет|کوئی مماثل استفسار نہیں|Сәйкес сұраулар жоқ|لا توجد استفسارات مطابقة
+还没有询盘|No inquiries yet|Nenhuma consulta ainda|Aún no hay consultas|Запросов пока нет|ابھی کوئی استفسار نہیں|Әлі сұрау жоқ|لا توجد استفسارات بعد
+试试其他关键词，或清除筛选。|Try different keywords or clear the filters.|Tente outras palavras ou limpe os filtros.|Prueba otras palabras clave o borra los filtros.|Измените запрос или сбросьте фильтры.|دیگر الفاظ آزمائیں یا فلٹر صاف کریں۔|Басқа сөздерді іздеңіз немесе сүзгілерді тазалаңыз.|جرّب كلمات أخرى أو أزل عوامل التصفية.
+新建询盘后，可以粘贴邮件或 WhatsApp 的客户原文。|Create an inquiry and paste the customer's email or WhatsApp message.|Crie uma consulta e cole a mensagem do cliente por e-mail ou WhatsApp.|Crea una consulta y pega el correo o el mensaje de WhatsApp del cliente.|Создайте запрос и вставьте письмо или сообщение клиента из WhatsApp.|نیا استفسار بنائیں اور کلائنٹ کی ای میل یا WhatsApp پیغام پیسٹ کریں۔|Жаңа сұрау жасап, клиенттің хатын немесе WhatsApp хабарын қойыңыз.|أنشئ استفساراً وألصق رسالة العميل من البريد أو واتساب.
+询盘资料|Inquiry details|Dados da consulta|Datos de la consulta|Данные запроса|استفسار کی تفصیل|Сұрау деректері|تفاصيل الاستفسار
+询盘标题|Inquiry title|Título da consulta|Título de la consulta|Тема запроса|استفسار کا عنوان|Сұрау тақырыбы|عنوان الاستفسار
+客户|Customer|Cliente|Cliente|Клиент|کلائنٹ|Клиент|العميل
+客户名称|Customer name|Nome do cliente|Nombre del cliente|Имя клиента|کلائنٹ کا نام|Клиент атауы|اسم العميل
+客户来源|Customer source|Origem do cliente|Origen del cliente|Канал клиента|کلائنٹ کا ذریعہ|Клиент арнасы|مصدر العميل
+路线|Route|Rota|Ruta|Маршрут|روٹ|Бағыт|المسار
+航线|Routes|Rotas|Rutas|Маршруты|روٹس|Бағыттар|المسارات
+供应商|Supplier|Fornecedor|Proveedor|Поставщик|سپلائر|Жеткізуші|المورد
+目的地|Destination|Destino|Destino|Пункт назначения|منزل|Межелі жер|الوجهة
+航司|Airline|Companhia aérea|Aerolínea|Авиакомпания|ایئر لائن|Әуе компаниясы|شركة الطيران
+类型|Type|Tipo|Tipo|Тип|قسم|Түрі|النوع
+空运|Air freight|Frete aéreo|Carga aérea|Авиаперевозка|فضائی مال برداری|Әуе тасымалы|شحن جوي
+卡车|Trucking|Transporte rodoviário|Transporte por carretera|Автоперевозка|ٹرک ٹرانسپورٹ|Автокөлік тасымалы|نقل بالشاحنات
+内部备注|Internal notes|Notas internas|Notas internas|Внутренние заметки|اندرونی نوٹس|Ішкі ескертпелер|ملاحظات داخلية
+业务进度|Workflow stage|Etapa da consulta|Etapa de la consulta|Этап работы|کام کا مرحلہ|Жұмыс кезеңі|مرحلة العمل
+待整理|To organize|A organizar|Por organizar|Нужно разобрать|ترتیب باقی|Реттеу қажет|بانتظار التنظيم
+待商务回复|Awaiting commercial reply|Aguardando comercial|Pendiente de respuesta comercial|Ожидается ответ коммерческого отдела|کمرشل جواب باقی|Коммерциялық бөлім жауабы күтілуде|بانتظار رد القسم التجاري
+待卡车回复|Awaiting trucking reply|Aguardando transporte rodoviário|Pendiente de respuesta de transporte|Ожидается ответ перевозчика|ٹرک کا جواب باقی|Автотасымалдаушы жауабы күтілуде|بانتظار رد شركة النقل
+待报价|Awaiting quote|Aguardando cotação|Pendiente de presupuesto|Ожидается ставка|نرخ باقی|Баға күтілуде|بانتظار عرض السعر|Pendiente de cotización
+已报价|Quoted|Cotado|Presupuestado|Ставка отправлена|نرخ بھیج دیا گیا|Баға жіберілді|أُرسل عرض السعر|Cotizado
+已成交|Won|Fechado|Ganada|Сделка заключена|سودا مکمل|Мәміле жасалды|تم الاتفاق
+未成交|Lost|Não fechado|Perdida|Сделка не состоялась|سودا نہیں ہوا|Мәміле жасалмады|لم يتم الاتفاق
+已归档|Archived|Arquivado|Archivada|В архиве|آرکائیو|Мұрағатталды|مؤرشف
+邮件|Email|E-mail|Correo electrónico|Почта|ای میل|Электрондық пошта|البريد الإلكتروني
+其他社媒|Other social media|Outras redes sociais|Otras redes sociales|Другие соцсети|دیگر سوشل میڈیا|Басқа әлеуметтік желілер|وسائل تواصل أخرى
+其他|Other|Outros|Otros|Другое|دیگر|Басқа|أخرى
+客户询盘原文|Original customer inquiry|Consulta original do cliente|Consulta original del cliente|Исходный запрос клиента|کلائنٹ کا اصل استفسار|Клиенттің бастапқы сұрауы|استفسار العميل الأصلي
+整理后的货物信息|Cargo summary|Resumo da carga|Resumen de la carga|Сведения о грузе|کارگو کا خلاصہ|Жүк туралы мәлімет|ملخص الشحنة
+问商务的文案|Message to commercial team|Mensagem à equipe comercial|Mensaje al equipo comercial|Сообщение коммерческому отделу|کمرشل ٹیم کو پیغام|Коммерциялық бөлімге хабар|رسالة إلى القسم التجاري
+问卡车的文案|Message to trucker|Mensagem à transportadora|Mensaje al transportista|Сообщение автоперевозчику|ٹرک آپریٹر کو پیغام|Автотасымалдаушыға хабар|رسالة إلى شركة النقل
+商务回复原文|Commercial reply|Resposta comercial|Respuesta comercial|Ответ коммерческого отдела|کمرشل جواب|Коммерциялық бөлім жауабы|رد القسم التجاري
+卡车回复原文|Trucking reply|Resposta da transportadora|Respuesta del transportista|Ответ автоперевозчика|ٹرک کا جواب|Автотасымалдаушы жауабы|رد شركة النقل
+客户报价回复|Customer quote reply|Cotação para o cliente|Presupuesto al cliente|Ставка для клиента|کلائنٹ کے لیے نرخ|Клиентке баға ұсынысы|عرض السعر للعميل|Cotización al cliente
+请先在电脑测试版创建询盘管理员账号|Create an inquiry administrator in the Windows test app first.
+使用电脑测试版的询盘账号|Use your Windows test inquiry account.
+按收件时间分组|Group by receipt date
+全部客户|All customers|Todos os clientes|Todos los clientes|Все клиенты|تمام کلائنٹس|Барлық клиенттер|كل العملاء
+收件|Received|Recebimento|Recepción|Получено|وصول|Алынды|الاستلام
+询盘摘要|Inquiry summary|Resumo da consulta|Resumen de la consulta|Кратко о запросе|استفسار کا خلاصہ|Сұрау қысқашасы|ملخص الاستفسار
+审核|Review|Revisão|Revisión|Проверка|جائزہ|Тексеру|المراجعة
+进度|Progress|Progresso|Progreso|Ход работы|پیش رفت|Ілгерілеу|التقدم
+票|shipments
+开发信记录 ·|Outreach records ·
+处匹配|matches
+历史轮次 |Previous round 
+当前稿|Current draft
+关闭开发信预览|Close outreach preview
+打开原开发信工作簿|Open original outreach workbook
+返回台账|Back to log|Voltar à lista|Volver al registro|Назад к журналу|رجسٹر پر واپس|Журналға оралу|الرجوع إلى السجل
+询盘 #|Inquiry #
+版本|Version|Versão|Versión|Версия|ورژن|Нұсқа|الإصدار
+保存中…|Saving…|Salvando…|Guardando…|Сохранение…|محفوظ ہو رہا ہے…|Сақталуда…|جارٍ الحفظ…
+待保存|Unsaved|Não salvo|Sin guardar|Не сохранено|غیر محفوظ|Сақталмаған|غير محفوظ
+已保存 |Saved 
+草稿|Draft|Rascunho|Borrador|Черновик|مسودہ|Нобай|مسودة
+打开三张桌面置顶便笺|Open the three floating notes
+收起所有便笺|Hide all floating notes
+正在查看历史版本|Viewing older version
+回到当前版本|Back to current version
+以此内容建立新版|Create new version from this
+可能与 #|Possible duplicate of #
+同一客户、路线和日期。请核对是否已登记。|with the same customer, route and date. Verify before saving.
+例如 青岛 → 新德里 · 轮胎模具|E.g. Qingdao → New Delhi · tire molds
+收到时间|Received at|Recebido em|Recibido el|Время получения|وصول کا وقت|Алынған уақыты|وقت الاستلام
+联系人 / 邮箱 / WA|Contact / Email / WA|Contato / E-mail / WA|Contacto / Correo / WA|Контакт / Почта / WA|رابطہ / ای میل / WA|Байланыс / Пошта / WA|جهة الاتصال / البريد / WA
+件重体摘要|Pieces, weight & volume|Volumes, peso e cubagem|Bultos, peso y volumen|Места, вес и объём|تعداد، وزن اور حجم|Саны, салмағы мен көлемі|الطرود والوزن والحجم
+询盘内容区块|Inquiry sections
+复制本区块|Copy section
+从货物摘要填充|Fill from cargo summary
+填入报价模板|Fill from quote template
+提取供应商 / 报价候选|Extract suppliers and candidate rates
+粘贴时统一模块字体；原文带表格则保留表格结构。内部成本和备注不会自动加入客户回复。|Paste using this section’s font while keeping tables. Internal costs and notes are omitted from automatic customer replies.
+供应商与报价明细|Suppliers and rate details
+添加方案|Add option
+提取候选后核对币种、单位与航线。勾选确认后才进入分类统计。|Check currency, unit and route. Only confirmed rates appear in the directory.
+供应商 / 车队|Supplier / carrier
+起运 / 提货|Origin / pickup
+目的 / 交货|Destination / delivery
+重量档|Weight break|Faixa de peso|Tramo de peso|Весовая категория|وزن کا درجہ|Салмақ санаты|فئة الوزن
+内部成本|Internal cost|Custo interno|Coste interno|Себестоимость|اندرونی لاگت|Ішкі шығын|التكلفة الداخلية|Costo interno
+对客报价|Customer rate|Tarifa ao cliente|Tarifa al cliente|Ставка клиенту|کلائنٹ کا نرخ|Клиент бағасы|السعر للعميل
+单独填写，不沿用成本|Enter separately from cost
+币种|Currency|Moeda|Moneda|Валюта|کرنسی|Валюта|العملة
+待确认|Unconfirmed|A confirmar|Por confirmar|Не подтверждено|تصدیق باقی|Расталмаған|غير مؤكد
+单位|Unit|Unidade|Unidad|Единица|اکائی|Өлшем бірлігі|الوحدة
+车|Truck
+有效期|Valid until|Válido até|Válido hasta|Действует до|میعاد|Жарамды мерзімі|صالـح حتى
+原句 / 附加条件|Original wording / extra terms
+已核对供应商和报价信息|Supplier and rate were checked
+移除此明细|Remove detail
+还没有报价明细，可从商务或卡车回复中提取。|No rate details yet. Extract them from commercial or trucking replies.
+跟进与审核|Follow-up & review|Acompanhamento e revisão|Seguimiento y revisión|Контроль и проверка|فالو اپ اور جائزہ|Бақылау және тексеру|المتابعة والمراجعة
+负责人：|Owner: 
+主管意见|Supervisor’s remarks
+核对说明或退回原因|Review comments or reason for returning
+撤销审核|Revoke approval
+标记已审核|Mark reviewed
+退回并记录意见|Return with comments
+由主管审核；内容修改后需重新审核。|A supervisor reviews this inquiry. Changes require a new review.
+特殊要求、尺寸冲突、跟进提醒…|Special requirements, conflicting dimensions, follow-up reminders…
+查看版本与审核记录|View versions and reviews
+重新载入最新内容|Reload latest content
+导出本票记录|Export inquiry record
+版本记录|Version history
+审核记录|Review history
+暂无审核|No reviews yet
+通过|Approved
+退回|Returned
+撤销|Revoked
+历史报价|Past rates|Tarifas anteriores|Tarifas anteriores|История ставок|سابقہ نرخ|Бұрынғы бағалар|الأسعار السابقة
+按航线查找报过价的供应商，可回到原询盘核对。|Find suppliers that quoted a route and verify in the original inquiry.
+全部供应商|All suppliers
+全部目的地|All destinations
+全部航司|All airlines
+起运地|Origin|Origem|Origen|Пункт отправления|روانگی کا مقام|Жөнелту орны|المنشأ
+全部起运地|All origins
+全部重量档|All weight breaks
+航司 / 车队|Airline / carrier
+条报价 ·|rates ·
+票询盘|inquiries
+日期 / 有效期|Date / validity
+原询盘|Original inquiry
+币种待确认|Currency unconfirmed
+单位待确认|Unit unconfirmed
+至 |Until 
+未注明有效期|Validity unspecified
+暂无已确认报价。在询盘详情核对候选并勾选确认，即可在此查询。|No confirmed rates. Review and confirm a rate in the inquiry to see it here.
+指定的主管可查看全部询盘并审核。|The assigned supervisor can see and review all inquiries.
+指定主管|Assign supervisor
+当前主管：|Current supervisor:
+未指定|Unassigned
+。更换主管后，原主管的审核权限会收回，审核记录仍保留。|. Changing supervisors revokes the previous supervisor’s permissions and keeps review history.
+主管用户名|Supervisor username
+不指定|None
+保存主管|Save supervisor
+添加与管理账号|Add and manage accounts
+初始密码|Initial password
+创建账号|Create account
+· 已停用|· Disabled
+撤销管理员|Remove administrator role
+设为管理员|Make administrator
+修改密码|Change password
+停用账号|Disable account
+启用账号|Enable account
+修改我的密码|Change my password
+用户名：|Username:
+当前密码|Current password
+新密码|New password
+保存新密码|Save new password
+七个区块分别设定统一样式，保存为当前账号的偏好。|Set each of the seven sections’ styles and save them to your account.
+选择模块|Select section
+字体|Font
+Segoe UI / 微软雅黑|Segoe UI / Microsoft YaHei
+Arial / 微软雅黑|Arial / Microsoft YaHei
+Consolas / 微软雅黑|Consolas / Microsoft YaHei
+字号|Font size
+行距|Line spacing
+朗越 北京SQ DEL +100 19.5|Example: Beijing SQ DEL +100 19.5
+报价回复模板|Quote reply template
+可用字段：|Available fields:
+始终置顶|Always on top
+缩小|Zoom out
+放大|Zoom in
+关闭便笺|Close note
+复制内容|Copy content
+取消编辑|Cancel editing
+编辑便笺|Edit note
+暂未填写。点编辑即可补充。|Empty. Select Edit to add content.
+询盘已更新，请先取消编辑并载入最新内容。|The inquiry changed. Cancel editing and reload the latest version first.
+保存便笺|Save note
+内容编辑器|Content editor
+加粗|Bold|Negrito|Negrita|Полужирный|جلی|Қалың|عريض
+斜体|Italic|Itálico|Cursiva|Курсив|ترچھا|Көлбеу|مائل
+列表|List|Lista|Lista|Список|فہرست|Тізім|قائمة
+清除格式|Clear formatting|Limpar formatação|Borrar formato|Очистить форматирование|فارمیٹنگ صاف کریں|Пішімді тазалау|مسح التنسيق
+已统一字体与表格格式|Font and table formatting normalized
+已按段落粘贴|Pasted as paragraphs
+字体与样式|Fonts & styles|Fontes e estilos|Fuentes y estilos|Шрифты и стили|فونٹس اور انداز|Қаріптер мен мәнерлер|الخطوط والأنماط
+为询盘的七个区块分别设置阅读和编辑样式。|Choose reading and editing styles separately for each inquiry section.|Defina estilos de leitura e edição para cada seção.|Configura por separado los estilos de lectura y edición de cada sección.|Настройте чтение и редактирование отдельно для каждого раздела запроса.|ہر استفسار کے حصے کے لیے پڑھنے اور لکھنے کا انداز الگ منتخب کریں۔|Сұраудың әр бөліміне оқу және өңдеу мәнерлерін бөлек таңдаңыз.|اختر نمطي القراءة والتحرير لكل قسم من الاستفسار على حدة.
+登录询盘账号后可设置字体，偏好随账号保存。|Sign in to inquiries to save font preferences to your account.
+阅读显示|Reading style|Estilo de leitura|Estilo de lectura|Стиль чтения|پڑھنے کا انداز|Оқу мәнері|نمط القراءة
+编辑输入|Editing style|Estilo de edição|Estilo de edición|Стиль редактирования|لکھنے کا انداز|Өңдеу мәнері|نمط التحرير
+显示字体|Display font|Fonte de visualização|Fuente de visualización|Шрифт просмотра|نمایش کا فونٹ|Көрсету қарпі|خط العرض
+输入字体|Input font|Fonte de edição|Fuente de edición|Шрифт ввода|لکھنے کا فونٹ|Енгізу қарпі|خط الإدخال
+显示字体和输入字体分开设置，统一应用于询盘内容。|Set display and input fonts separately for all inquiry content.|Defina as fontes de visualização e edição para todo o conteúdo das consultas.|Configura por separado las fuentes de visualización y edición para todo el contenido de las consultas.|Настройте шрифты просмотра и ввода для всех материалов запросов.|تمام استفسارات کے لیے نمایش اور تحریر کے فونٹس الگ مقرر کریں۔|Барлық сұрау мазмұны үшін көрсету және енгізу қаріптерін бөлек таңдаңыз.|اضبط خطي العرض والإدخال بشكل مستقل لكل محتوى الاستفسارات.
+恢复默认样式|Reset styles|Restaurar estilos padrão|Restaurar estilos predeterminados|Сбросить стили|پہلے سے مقرر انداز بحال کریں|Әдепкі мәнерлерді қалпына келтіру|استعادة الأنماط الافتراضية
+系统默认|System default|Padrão do sistema|Predeterminado del sistema|По умолчанию|سسٹم کا طے شدہ|Жүйелік әдепкі|افتراضي النظام
+字号比例|Text scale|Escala do texto|Escala del texto|Масштаб текста|متن کا تناسب|Мәтін масштабы|مقياس النص
+平台字体设置已保存。|Workspace fonts saved.|Fontes salvas.|Fuentes guardadas.|Шрифты сохранены.|فونٹ کی ترتیبات محفوظ ہوگئیں۔|Қаріп параметрлері сақталды.|تم حفظ الخطوط.
+无法保存本机字体设置。|Could not save local font settings.|Não foi possível salvar as fontes locais.|No se pudieron guardar las fuentes locales.|Не удалось сохранить настройки шрифтов.|مقامی فونٹ ترتیبات محفوظ نہیں ہوسکیں۔|Жергілікті қаріп параметрлері сақталмады.|تعذّر حفظ إعدادات الخط المحلية.
+阅读预览|Reading preview|Prévia de leitura|Vista de lectura|Режим чтения|پڑھنے کا پیش منظر|Оқу көрінісі|معاينة القراءة
+输入示例|Typing sample|Amostra de digitação|Ejemplo de escritura|Пример ввода|لکھنے کی مثال|Теру үлгісі|عينة الكتابة
+返回编辑|Back to editing|Voltar à edição|Volver a editar|К редактированию|ترمیم پر واپس|Өңдеуге оралу|العودة إلى التحرير
+字体样式|Font style|Estilo da fonte|Estilo de fuente|Начертание|فونٹ کا انداز|Қаріп мәнері|نمط الخط
+常规|Regular|Normal|Normal|Обычный|عام|Қалыпты|عادي
+粗体|Bold|Negrito|Negrita|Полужирный|جلی|Қалың|عريض
+粗斜体|Bold italic|Negrito itálico|Negrita cursiva|Полужирный курсив|جلی ترچھا|Қалың көлбеу|عريض مائل
+恢复本区块默认值|Reset this section
+询盘字体设置已保存|Inquiry typography saved
+显示文字按各自的原字号缩放。输入框和编辑器使用指定字号。|Display text scales from its original size. Input fields and editors use a fixed size you choose.|O texto exibido é ajustado a partir do tamanho original. Os campos e editores usam o tamanho fixo escolhido.|El texto en pantalla se ajusta a partir de su tamaño original. Los campos y editores usan el tamaño fijo que elijas.|Размер отображаемого текста меняется пропорционально. Поля и редакторы используют заданный размер.|نمایشی متن اپنے اصل سائز کے مطابق بدلتا ہے۔ خانے اور ایڈیٹر مقررہ سائز استعمال کرتے ہیں۔|Көрсетілетін мәтін бастапқы өлшеміне қарай өзгереді. Енгізу өрістері мен өңдегіштер берілген өлшемді қолданады.|يتغير حجم نص العرض بنسبة إلى حجمه الأصلي. وتستخدم حقول الإدخال والمحررات الحجم المحدد.
+缩放比例|Scale|Escala|Escala|Масштаб|تناسب|Масштаб|المقياس
+缩放比例（%）|Scale (%)|Escala (%)|Escala (%)|Масштаб (%)|تناسب (%)|Масштаб (%)|المقياس (%)
+字号（px）|Font size (px)|Tamanho da fonte (px)|Tamaño de fuente (px)|Размер шрифта (px)|فونٹ کا سائز (px)|Қаріп өлшемі (px)|حجم الخط (px)

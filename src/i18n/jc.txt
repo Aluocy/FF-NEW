@@ -1,0 +1,81 @@
+JC客户爬取|JC customer records|Registros de clientes JC|Registros de clientes JC|Клиенты JC|JC کلائنٹ ریکارڈز|JC клиенттері|سجلات عملاء JC
+用原版 JC 脚本开始或续跑采集；在工作台整理已保存的客户资料，并按国家导出 Excel。|Start or resume collection with the original JC scripts. Organize saved customer records here and export Excel by country.
+开始采集或继续原任务|Start or resume collection
+没有旧断点也可以开始。选择原版 JC 项目，再打开启动文件所在位置。|You can start without an existing checkpoint. Select the original JC project, then locate its launcher.
+选择原版 JC 项目|Choose original JC project
+更换原版 JC 项目|Change original JC project
+定位「开始使用.cmd」|Locate 开始使用.cmd
+定位「测试两家公司.cmd」|Locate 测试两家公司.cmd
+定位「采集全部公司.cmd」|Locate 采集全部公司.cmd
+原版采集项目|Original collection project
+找不到原版采集启动文件，请重新选择原版 JC 项目。|The collection launcher is missing. Choose the original JC project again.
+请选择包含原版 JCtrans 采集脚本和启动文件的目录。|Choose the folder containing the original JCtrans collector and launcher.
+双击「开始使用.cmd」。首次用菜单 1 测试，有旧断点可继续；全新账号取名，若原菜单列出其他账号的旧断点，选 0 创建空进度。|Open 开始使用.cmd and use menu option 1 for a first test. You can resume existing progress. For a new account, give it a name and select 0 to start fresh if older checkpoints are listed.
+续跑选原账号名和原国家。采集断点留在原项目，原脚本生成的 Excel 在该项目的 outputs。|Use the same account name and country to resume. Checkpoints stay in the original project; its Excel files go into outputs.
+这个项目使用独立启动文件。双击测试文件开始；正式采集时双击“采集全部公司.cmd”。断点留在原项目，Excel 在该项目的 outputs。|This project uses separate launchers. Open the test launcher to start or 采集全部公司.cmd for a full run. Checkpoints stay in the project; its Excel files go into outputs.
+当前版本的客户资料保存位置|Customer records for this version
+导入 CSV 或保存断点时，资料写入上方地址。断点来源目录只读取；工作台导出的 Excel 保存到你选的位置。|Imported CSV and saved checkpoints go to the location above. The checkpoint source is read-only; Excel exports from this workspace go where you choose.
+导入或更新采集断点|Import or update collection checkpoints
+保存已有结果到当前资料夹。原脚本续跑后，可重新扫描并更新已导入的断点。|Save existing results to the current customer folder. After resuming in the original script, scan again to update imported checkpoints.
+扫描当前采集项目|Scan current collection project
+选择断点来源目录|Choose checkpoint source folder
+请选择有效的 JCtrans 项目或断点目录。|Choose a valid JCtrans project or checkpoint folder.
+本次断点来源|Checkpoint source
+没有可导入或更新的断点。第一次采集可直接从上方开始；已有 CSV 也可以先导入。|There are no checkpoints to import or update. Start your first run above, or import a CSV you already have.
+旧版|Legacy
+可更新|Update available
+待补 {count} 家|{count} incomplete companies
+保存选中断点|Save selected checkpoints
+已保存所选断点的资料。|Saved records from the selected checkpoints.
+支持导入新取得的授权 CSV，并按国家导出 Excel。当前未接入在线采集。|Import newly obtained, authorized CSV files and export Excel by country. Online collection is not connected.|Importe CSV autorizados recém-obtidos e exporte para Excel por país. A coleta online não está conectada.|Importa archivos CSV autorizados nuevos y exporta a Excel por país. La recopilación en línea no está disponible.|Импортируйте новые CSV-файлы, полученные с разрешения, и экспортируйте данные в Excel по странам. Онлайн-сбор не подключён.|نئی مجاز CSV فائلیں درآمد کریں اور ملک کے لحاظ سے Excel میں برآمد کریں۔ آن لائن ڈیٹا جمع کرنے کی سہولت منسلک نہیں ہے۔|Жаңадан алынған рұқсат етілген CSV файлдарын импорттап, ел бойынша Excel файлына экспорттаңыз. Онлайн жинау қосылмаған.|استورد ملفات CSV الجديدة المصرح بها وصدّرها إلى Excel حسب البلد. جمع البيانات عبر الإنترنت غير متصل.
+导入授权 CSV|Import authorized CSV
+所属国家|Country
+例如：马来西亚|E.g. Malaysia
+选择授权 CSV|Choose authorized CSV
+查看 CSV 表头|View CSV headers
+认领旧断点|Assign saved checkpoints
+选择旧项目目录|Choose old project folder
+重新扫描|Scan again
+没有可认领的旧断点。|No unassigned checkpoints found.
+可复用 {count} 家|{count} reusable companies
+认领选中断点|Assign selected checkpoints
+按国家查看与导出|Browse and export by country
+可复用公司|Reusable companies
+已知待补|Known gaps
+旧名单总数|Prior directory total
+在文件夹中显示|Show in folder
+已认领所选断点。|Selected checkpoints assigned.
+已导入 {known} 家公司，其中 {valid} 家通过本地校验。|Imported {known} companies; {valid} passed local validation.
+Excel 已导出。|Excel workbook exported.
+导入新客户资料|Import new customer records|Importar dados de novos clientes|Importar datos de nuevos clientes|Импорт данных новых клиентов|نئے گاہکوں کے ریکارڈ درآمد کریں|Жаңа клиент деректерін импорттау|استيراد بيانات عملاء جدد
+在浏览器打开 JC 名录|Open JC directory in browser|Abrir o diretório JC no navegador|Abrir el directorio JC en el navegador|Открыть каталог JC в браузере|براؤزر میں JC ڈائریکٹری کھولیں|JC каталогын браузерде ашу|فتح دليل JC في المتصفح
+操作|Actions|Ações|Acciones|Действия|اقدامات|Әрекеттер|الإجراءات
+查看名单|View list|Ver lista|Ver lista|Список|فہرست دیکھیں|Тізімді қарау|عرض القائمة
+查看 {country} 的公司名单|View companies in {country}|Ver empresas de {country}|Ver empresas de {country}|Компании: {country}|{country} کی کمپنیوں کی فہرست دیکھیں|{country} · компанияларды қарау|عرض الشركات في {country}
+{country} · 本地公司名单|{country} · Local company list|{country} · Lista local de empresas|{country} · Lista local de empresas|{country} · Локальный список компаний|{country} · کمپنیوں کی مقامی فہرست|{country} · Жергілікті компаниялар тізімі|{country} · قائمة الشركات المحلية
+只看待补|Only incomplete|Apenas incompletos|Solo incompletos|Только неполные|صرف نامکمل|Тек толық емес|غير المكتملة فقط
+公司编号|Company ID|ID da empresa|ID de la empresa|ID компании|کمپنی کا آئی ڈی|Компания ID|معرّف الشركة
+待补|Incomplete|Incompleto|Incompleto|Неполные|نامکمل|Толық емес|غير مكتملة
+可复用|Available|Disponível|Disponible|Доступно|دستیاب|Қолжетімді|متاحة
+没有符合当前筛选的公司。|No companies match this filter.|Nenhuma empresa corresponde ao filtro.|Ninguna empresa coincide con el filtro.|Нет компаний, соответствующих фильтру.|کوئی کمپنی اس فلٹر سے مطابقت نہیں رکھتی۔|Сүзгіге сәйкес компаниялар жоқ.|لا توجد شركات تطابق عامل التصفية.
+选择客户资料夹|Choose customer folder|Escolher pasta de clientes|Elegir carpeta de clientes|Выбрать папку клиентов|گاہکوں کا فولڈر منتخب کریں|Клиенттер қалтасын таңдау|اختيار مجلد العملاء
+预览 Excel|Preview Excel|Pré-visualizar Excel|Vista previa de Excel|Предпросмотр Excel|Excel کا پیش منظر|Excel алдын ала қарау|معاينة Excel
+联系人行数|Contact rows|Linhas de contatos|Filas de contactos|Строки контактов|رابطوں کی قطاریں|Байланыс жолдары|صفوف جهات الاتصال
+预览不会生成文件。点击导出后，自选 Excel 名称和保存位置。|Preview does not create a file. Choose the Excel name and location after clicking Export.|A prévia não cria arquivo. Após clicar em Exportar, escolha o nome e o local do Excel.|La vista previa no crea archivos. Tras pulsar Exportar, elige el nombre y la ubicación del Excel.|Предпросмотр не создаёт файл. После нажатия «Экспорт» выберите имя и папку для Excel.|پیش منظر فائل نہیں بناتا۔ برآمد پر کلک کرنے کے بعد Excel کا نام اور مقام منتخب کریں۔|Алдын ала қарау файл жасамайды. Экспортты басқан соң Excel атауы мен орнын таңдаңыз.|المعاينة لا تنشئ ملفاً. اختر اسم ملف Excel ومكان حفظه بعد الضغط على التصدير.
+当前没有可导出的联系人。|No contact rows are available to export.|Não há contatos disponíveis para exportar.|No hay contactos disponibles para exportar.|Нет контактов для экспорта.|برآمد کے لیے رابطے موجود نہیں ہیں۔|Экспорттауға болатын байланыс деректері жоқ.|لا توجد جهات اتصال متاحة للتصدير.
+客户资料夹|Customer folders|Pastas de clientes|Carpetas de clientes|Папки клиентов|گاہکوں کے فولڈر|Клиенттер қалталары|مجلدات العملاء
+资料夹名称|Folder name|Nome da pasta|Nombre de la carpeta|Имя папки|فولڈر کا نام|Қалта атауы|اسم المجلد
+请选择资料夹|Select a folder|Selecione uma pasta|Elige una carpeta|Выберите папку|فولڈر منتخب کریں|Қалтаны таңдаңыз|اختر مجلداً
+新建资料夹|New folder|Nova pasta|Nueva carpeta|Создать папку|نیا فولڈر|Жаңа қалта|مجلد جديد
+例如：海外代理跟进|E.g. Overseas partners|Ex.: Agentes no exterior|P. ej.: Agentes en el exterior|Напр.: Зарубежные агенты|مثلاً بیرون ملک ایجنٹ|Мысалы: Шетелдік агенттер|مثال: وكلاء الخارج
+每个资料夹各自保存导入的客户和认领的旧断点。切换资料夹只切换当前版本里查看和导出的数据，不会切换 JC 账号。|Each folder holds its own imported customers and assigned checkpoints. Switching folders changes the data you view and export in this version without switching JC accounts.|Cada pasta guarda seus próprios clientes importados e pontos atribuídos. Trocar de pasta muda os dados exibidos e exportados nesta versão, sem trocar a conta JC.|Cada carpeta guarda sus clientes importados y los puntos asignados. Al cambiar de carpeta, cambian los datos que ves y exportas en esta versión. La cuenta de JC permanece igual.|В каждой папке свои импортированные клиенты и закреплённые результаты. Смена папки меняет данные для просмотра и экспорта в этой версии, но не аккаунт JC.|ہر فولڈر میں درآمد شدہ گاہک اور تفویض کردہ محفوظ نتائج الگ ہوتے ہیں۔ فولڈر بدلنے سے اس ورژن کے دکھائے اور برآمد کیے گئے ڈیٹا بدلتے ہیں، JC اکاؤنٹ نہیں۔|Әр қалтада импортталған клиенттер мен бекітілген нәтижелер бөлек сақталады. Қалта ауысқанда осы нұсқада көрінетін және экспортталатын деректер өзгереді, JC аккаунты өзгермейді.|يحتفظ كل مجلد بالعملاء المستوردين والنتائج المسندة إليه. تغيير المجلد يغيّر البيانات المعروضة والمصدّرة في هذا الإصدار ولا يبدّل حساب JC.
+导入到当前资料夹|Import into this folder|Importar para esta pasta|Importar a esta carpeta|Импортировать в эту папку|اس فولڈر میں درآمد کریں|Осы қалтаға импорттау|الاستيراد إلى هذا المجلد
+确认把所选断点的已有结果保存到当前资料夹|Save the existing results of the selected checkpoints to this folder|Salvar os resultados existentes dos pontos selecionados nesta pasta|Guardar en esta carpeta los resultados existentes de los puntos seleccionados|Сохранить имеющиеся результаты выбранных задач в эту папку|منتخب کردہ محفوظ نتائج اس فولڈر میں رکھیں|Таңдалған үзілімдердің дайын нәтижелерін осы қалтаға сақтау|احفظ النتائج الموجودة للنقاط المحددة في هذا المجلد
+认领会复制旧任务已保存的结果，不会继续采集。|Assigning a checkpoint copies saved results without resuming collection.|Atribuir um ponto copia os resultados salvos sem retomar a coleta.|Asignar un punto copia los resultados guardados sin reanudar la recopilación.|Назначение копирует сохранённые результаты без возобновления сбора.|محفوظ نتائج کی نقل بنتی ہے، ڈیٹا جمع کرنے کا کام دوبارہ شروع نہیں ہوتا۔|Бекіткенде сақталған нәтижелер көшіріледі, жинау жалғаспайды.|يُنسخ ما حُفظ من نتائج دون استئناف جمع البيانات.
+当前资料夹暂无资料。|This folder has no records yet.|Esta pasta ainda não tem dados.|Esta carpeta aún no tiene datos.|В этой папке пока нет данных.|اس فولڈر میں ابھی ریکارڈ نہیں ہیں۔|Бұл қалтада әзірге деректер жоқ.|لا توجد سجلات في هذا المجلد بعد.
+先选择或新建资料夹，再导入资料或认领断点。|Choose or create a folder before importing records or assigning checkpoints.|Escolha ou crie uma pasta antes de importar dados ou atribuir pontos.|Elige o crea una carpeta antes de importar datos o asignar puntos.|Выберите или создайте папку перед импортом или привязкой результатов.|درآمد یا محفوظ نتائج تفویض کرنے سے پہلے فولڈر منتخب کریں یا بنائیں۔|Импорттаудан немесе нәтижелерді бекітуден бұрын қалтаны таңдаңыз не жасаңыз.|اختر مجلداً أو أنشئه قبل الاستيراد أو إسناد النتائج.
+这里显示当前资料夹已知的公司，不代表网站的全部结果。|This list shows companies in this folder. It does not include all results from the website.|Esta lista exibe empresas desta pasta e não inclui todos os resultados do site.|La lista muestra las empresas de esta carpeta y no incluye todos los resultados del sitio.|Показаны компании из этой папки, а не все результаты сайта.|اس فہرست میں فولڈر کی کمپنیاں ہیں، ویب سائٹ کے تمام نتائج شامل نہیں۔|Тізім осы қалтадағы компанияларды көрсетеді, сайттың барлық нәтижесін қамтымайды.|تعرض القائمة شركات هذا المجلد ولا تشمل كل نتائج الموقع.
+检查与存储位置|Diagnostics & storage|Diagnóstico e armazenamento|Diagnóstico y almacenamiento|Диагностика и хранилище|جانچ اور ذخیرہ|Тексеру және сақтау|التشخيص والتخزين
+检查本机的 Python，并查看当前版本保存客户资料的目录。此检查不连接 JC 网站。|Check Python and find where this version stores customer records. This check does not connect to JC.|Verifique o Python e veja onde esta versão guarda os dados. A verificação não se conecta ao JC.|Comprueba Python y consulta dónde guarda esta versión los datos. La comprobación no se conecta a JC.|Проверьте Python и узнайте, где эта версия хранит данные. Проверка не подключается к JC.|Python اور اس ورژن میں گاہکوں کے ریکارڈ رکھنے کی جگہ دیکھیں۔ یہ جانچ JC سے منسلک نہیں ہوتی۔|Python мен осы нұсқа деректерді сақтайтын орынды тексеріңіз. Тексеру JC сайтына қосылмайды.|تحقق من Python واعرف أين يحفظ هذا الإصدار بيانات العملاء. لا يتصل هذا الفحص بموقع JC.
+检查并显示保存位置|Check and show storage location|Verificar e mostrar local de armazenamento|Comprobar y mostrar la ubicación de los datos|Проверить и показать папку хранения|جانچیں اور ذخیرے کی جگہ دکھائیں|Тексеру және сақтау орнын көрсету|تحقق واعرض موقع التخزين
+资料夹内容有变化，请重新预览后导出。|The folder contents changed. Preview again before exporting.|O conteúdo da pasta mudou. Visualize novamente antes de exportar.|El contenido de la carpeta cambió. Vuelve a previsualizar antes de exportar.|Содержимое папки изменилось. Откройте предпросмотр перед экспортом.|فولڈر کا مواد بدل گیا ہے۔ برآمد سے پہلے دوبارہ پیش منظر دیکھیں۔|Қалта мазмұны өзгерді. Экспорттау алдында қайта қараңыз.|تغيّر محتوى المجلد. اعرض المعاينة مجدداً قبل التصدير.

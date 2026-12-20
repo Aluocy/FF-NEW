@@ -1,0 +1,11 @@
+{
+  "pages": [
+    "pages/home/home"
+  ],
+  "window": {
+    "navigationBarTitleText": "CHIMON · 测试",
+    "navigationBarBackgroundColor": "#19161d",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#151318"
+  }
+}

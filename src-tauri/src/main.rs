@@ -1,7 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod bridge;
 mod channel;
+mod daily;
 mod db;
+mod jc_local;
+#[cfg(debug_assertions)]
+mod mobile_test;
 mod model;
 mod power;
 mod quote;
@@ -19,6 +23,24 @@ use std::{
 use tauri::Manager;
 
 type Result<T> = std::result::Result<T, String>;
+#[tauri::command]
+async fn save_outreach_html(window: tauri::WebviewWindow, path: String, html: String) -> Result<()> {
+    if window.label() != "main" || html.len() > 250_000 {
+        return Err("无法保存这份 HTML 邮件。".into());
+    }
+    let path = PathBuf::from(path);
+    if !path.is_absolute() || !path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("html")) {
+        return Err("请选择有效的 HTML 保存位置。".into());
+    }
+    blocking(move || {
+        let parent = path.parent().ok_or("请选择有效的 HTML 保存位置。")?;
+        let mut file = tempfile::NamedTempFile::new_in(parent).map_err(err)?;
+        file.write_all(html.as_bytes()).map_err(err)?;
+        file.persist(path).map_err(err)?;
+        Ok(())
+    }).await
+}
+
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
@@ -366,10 +388,16 @@ async fn save_profile(id: i64, company: i64, profile: db::Profile) -> Result<()>
     blocking(move || db::manual(id, company, profile)).await
 }
 #[tauri::command]
-async fn export_job(id: i64, path: String, round: Option<i64>) -> Result<()> {
-    tauri::async_runtime::spawn_blocking(move || db::export_round(id, Path::new(&path), round))
-        .await
-        .map_err(err)?
+async fn export_job(
+    id: i64,
+    path: String,
+    round: Option<i64>,
+    mode: Option<workbook::ExportMode>,
+) -> Result<()> {
+    blocking(move || {
+        db::export_round(id, Path::new(&path), round, mode.unwrap_or_default())
+    })
+    .await
 }
 #[tauri::command]
 async fn chrome_setup(app: tauri::AppHandle) -> Result<String> {
@@ -458,6 +486,13 @@ fn main() {
         let _ = QUOTE_SMOKE_HOME.set(temp.path().to_path_buf());
         Some(temp)
     } else { None };
+    #[cfg(debug_assertions)]
+    if std::env::args().nth(1).as_deref() == Some("--mobile-test-worker") {
+        if channel != Channel::Test { std::process::exit(2); }
+        let initialize = if smoke { db::initialize().and_then(|_| quote::store::initialize()) } else { Ok(()) };
+        if let Err(error) = initialize.and_then(|_| mobile_test::serve()) { eprintln!("{error}"); std::process::exit(1); }
+        return;
+    }
     if let Some(origin) = std::env::args()
         .skip(1)
         .find(|arg| arg.starts_with("chrome-extension://"))
@@ -503,6 +538,10 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            save_outreach_html,
+            jc_local::jc_local,
+            daily::daily_board,
+            daily::daily_change,
             quote::quote_api,
             settings,
             save_key,

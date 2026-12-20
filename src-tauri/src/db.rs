@@ -1849,9 +1849,14 @@ fn snapshot_path(saved: &str) -> Result<PathBuf> {
 }
 #[cfg(test)]
 pub fn export(id: i64, path: &Path) -> Result<()> {
-    export_round(id, path, None)
+    export_round(id, path, None, workbook::ExportMode::All)
 }
-pub fn export_round(id: i64, path: &Path, round: Option<i64>) -> Result<()> {
+pub fn export_round(
+    id: i64,
+    path: &Path,
+    round: Option<i64>,
+    mode: workbook::ExportMode,
+) -> Result<()> {
     let c = open()?;
     if let Some(number) = round {
         rounds::check_round(&c, id, number)?;
@@ -1889,14 +1894,27 @@ pub fn export_round(id: i64, path: &Path, round: Option<i64>) -> Result<()> {
     };
     let b = workbook::read(&src, &sheet, mapping)?;
     let mut q=c.prepare("SELECT r.row_no,COALESCE(d.body,''),COALESCE(d.subject,''),d.round FROM rows r JOIN companies c ON c.id=r.company LEFT JOIN company_drafts d ON NOT c.skipped AND d.job=r.job AND d.company=r.company AND d.round=COALESCE(?2,(SELECT max(h.round) FROM company_drafts h WHERE h.job=r.job AND h.company=r.company AND h.body<>'' AND h.subject<>'')) AND d.body<>'' AND d.subject<>'' WHERE r.job=?1").map_err(err)?;
-    let values = q
+    let mut values = q
         .query_map(params![id, round], |r| {
             Ok((r.get(0)?, (r.get(1)?, r.get(2)?, r.get(3)?)))
         })
         .map_err(err)?
         .collect::<rusqlite::Result<BTreeMap<_, _>>>()
         .map_err(err)?;
-    workbook::export(&src, path, &sheet, &b, &values)
+    if mode != workbook::ExportMode::All {
+        values.retain(|_, (body, subject, _): &mut (String, String, Option<i64>)| {
+            let complete = !body.trim().is_empty() && !subject.trim().is_empty();
+            complete == (mode == workbook::ExportMode::Success)
+        });
+        if values.is_empty() {
+            return Err(match mode {
+                workbook::ExportMode::Success => "所选轮次没有可导出的成功项。",
+                _ => "所选轮次没有可导出的失败项。",
+            }
+            .into());
+        }
+    }
+    workbook::export(&src, path, &sheet, &b, &values, mode)
 }
 
 #[cfg(test)]
@@ -2094,6 +2112,24 @@ mod tests {
                 && t.contains("开发信版本")
                 && t.contains("count=\"17\"")
         );
+        let generated_rows = after.rows.iter().filter(|r| !r.body.is_empty()).count();
+        for (mode, expected, last_column) in [
+            (workbook::ExportMode::Success, generated_rows, "Q"),
+            (workbook::ExportMode::Failure, after.rows.len() - generated_rows, "N"),
+        ] {
+            let output = d.path().join(format!("filtered-{last_column}.xlsx"));
+            export_round(id, &output, None, mode).unwrap();
+            let book = workbook::read(&output, &sheet, workbook::Columns::default()).unwrap();
+            assert_eq!(book.rows.len(), expected);
+            assert_eq!(book.rows.last().unwrap().num, expected + 1);
+            let mut z = zip::ZipArchive::new(std::fs::File::open(&output).unwrap()).unwrap();
+            let mut table = String::new();
+            z.by_name("xl/tables/table1.xml")
+                .unwrap()
+                .read_to_string(&mut table)
+                .unwrap();
+            assert!(table.contains(&format!("ref=\"A1:{last_column}{}\"", expected + 1)));
+        }
         assert_eq!(original, std::fs::read(source).unwrap());
         let imported = import(
             &target,
@@ -2266,14 +2302,14 @@ mod tests {
     fn example(path: &Path) {
         let file = std::fs::File::create(path).unwrap();
         let mut z = zip::ZipWriter::new(file);
-        let sheet = r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
+        let sheet = r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A3:F12"/><sheetData>
         <row r="3"><c r="A3" t="inlineStr"><is><t>Origin custom</t></is></c><c r="D3" t="inlineStr"><is><t>Business</t></is></c><c r="E3" t="inlineStr"><is><t>E-mail</t></is></c><c r="F3" t="inlineStr"><is><t>Phone</t></is></c></row>
         <row r="4"><c r="A4" t="inlineStr"><is><t>JC</t></is></c><c r="D4" t="inlineStr"><is><t>Repeat Forwarding</t></is></c><c r="E4" t="inlineStr"><is><t>sales@example.test</t></is></c></row>
         <row r="7"><c r="A7" t="inlineStr"><is><t>WCA</t></is></c><c r="D7" t="inlineStr"><is><t>Lower Forwarding</t></is></c></row>
         <row r="9"><c r="A9" t="inlineStr"><is><t>JC</t></is></c><c r="D9" t="inlineStr"><is><t>Repeat Forwarding</t></is></c><c r="F9" t="inlineStr"><is><t>+20 101 234 5678</t></is></c></row>
         <row r="11"><c r="A11" t="inlineStr"><is><t>WCA</t></is></c><c r="D11" t="inlineStr"><is><t>Last Forwarding</t></is></c></row>
         <row r="12"><c r="A12" t="inlineStr"><is><t>JC</t></is></c><c r="D12" t="inlineStr"><is><t>Final Forwarding</t></is></c></row>
-        </sheetData></worksheet>"#;
+        </sheetData><autoFilter ref="A3:F12"/><hyperlinks><hyperlink ref="E4" location="A3"/><hyperlink ref="D7" location="A3"/></hyperlinks></worksheet>"#;
         for (name, contents) in [
             (
                 "[Content_Types].xml",
@@ -2325,6 +2361,7 @@ mod tests {
                 (4, ("Existing first".into(), "First subject".into(), None)),
                 (12, ("Existing later".into(), "Later subject".into(), None)),
             ]),
+            workbook::ExportMode::All,
         )
         .unwrap();
         let id = import(&legacy, "Clients", "template", "routes", mapping).unwrap();
@@ -2411,6 +2448,7 @@ mod tests {
                     ),
                 ),
             ]),
+            workbook::ExportMode::All,
         )
         .unwrap();
         let copy = import(&mixed, "Clients", "template", "routes", mapping).unwrap();
@@ -2449,6 +2487,13 @@ mod tests {
             output.rows.iter().find(|r| r.num == 7).unwrap().draft_round,
             None
         );
+        let failures = dir.path().join("imported-round-failures.xlsx");
+        export_round(copy, &failures, Some(3), workbook::ExportMode::Failure).unwrap();
+        let failed_rows = workbook::read(&failures, "Clients", mapping).unwrap().rows;
+        assert_eq!(failed_rows.last().unwrap().name, "Final Forwarding");
+        assert!(failed_rows.iter().all(|r| {
+            r.body.is_empty() && r.subject.is_empty() && r.draft_round.is_none()
+        }));
     }
 
     #[test]
@@ -2484,7 +2529,7 @@ mod tests {
         assert!(run_round(id, "failed", None).is_err());
         for (name, round) in [("all.xlsx", None), ("round.xlsx", Some(1))] {
             let output = dir.path().join(name);
-            export_round(id, &output, round).unwrap();
+            export_round(id, &output, round, workbook::ExportMode::All).unwrap();
             let book = workbook::read(&output, "Clients", mapping).unwrap();
             let rows: Vec<_> = book
                 .rows
@@ -3123,7 +3168,7 @@ mod tests {
             "V2 generated body"
         );
         let exact = dir.path().join("round2.xlsx");
-        export_round(id, &exact, Some(2)).unwrap();
+        export_round(id, &exact, Some(2), workbook::ExportMode::All).unwrap();
         let book = workbook::read(&exact, "Clients", map).unwrap();
         assert_eq!(
             book.rows
@@ -3139,8 +3184,58 @@ mod tests {
                 .filter(|r| r.name != "Repeat Forwarding")
                 .all(|r| r.body.is_empty() && r.subject.is_empty())
         );
+        let successes = dir.path().join("round2-success.xlsx");
+        let failures = dir.path().join("round2-failure.xlsx");
+        export_round(id, &successes, Some(2), workbook::ExportMode::Success).unwrap();
+        export_round(id, &failures, Some(2), workbook::ExportMode::Failure).unwrap();
+        let succeeded = workbook::read(&successes, "Clients", map).unwrap();
+        assert_eq!(
+            succeeded
+                .rows
+                .iter()
+                .map(|r| (r.num, r.name.as_str()))
+                .collect::<Vec<_>>(),
+            [(4, "Repeat Forwarding"), (5, "Repeat Forwarding")]
+        );
+        assert!(succeeded.rows.iter().all(|r| {
+            r.body == "V2 generated body"
+                && r.subject == "V2 generated subject"
+                && r.draft_round == Some(2)
+        }));
+        assert_eq!(
+            workbook::lookup_contacts(&successes, "Clients", map).unwrap()["repeat forwarding"]
+                .phones,
+            ["+20 101 234 5678"]
+        );
+        let unsuccessful = workbook::read(&failures, "Clients", map).unwrap();
+        assert_eq!(
+            unsuccessful
+                .rows
+                .iter()
+                .map(|r| (r.num, r.name.as_str()))
+                .collect::<Vec<_>>(),
+            [(4, "Lower Forwarding"), (5, "Last Forwarding"), (6, "Final Forwarding")]
+        );
+        assert!(
+            unsuccessful.rows.iter().all(|r| r.body.is_empty() && r.subject.is_empty())
+        );
+        let mut z = zip::ZipArchive::new(std::fs::File::open(&failures).unwrap()).unwrap();
+        let mut xml = String::new();
+        z.by_name("xl/worksheets/sheet1.xml")
+            .unwrap()
+            .read_to_string(&mut xml)
+            .unwrap();
+        assert!(xml.contains("<dimension ref=\"A3:F6\""));
+        assert!(xml.contains("<autoFilter ref=\"A3:F6\""));
+        assert!(xml.contains("<hyperlink ref=\"D4\""));
+        assert!(!xml.contains("<hyperlink ref=\"E4\""));
+        assert!(!xml.contains("开发信内容"));
+        assert!(export_round(id, &file, Some(2), workbook::ExportMode::Failure).is_err());
+        let empty = dir.path().join("no-failures.xlsx");
+        assert!(export_round(id, &empty, None, workbook::ExportMode::Failure).is_err());
+        assert!(!empty.exists());
         let latest = dir.path().join("latest.xlsx");
-        export_round(id, &latest, None).unwrap();
+        export_round(id, &latest, None, workbook::ExportMode::All).unwrap();
         assert!(
             workbook::read(&latest, "Clients", map)
                 .unwrap()
@@ -3157,7 +3252,7 @@ mod tests {
         assert_eq!(rounds::history(id, company).unwrap().len(), 1);
         assert_eq!(rounds::delete_history(id, None, None).unwrap(), 1);
         assert!(detail_round(id, 0, "", "", 25, Some(1)).is_err());
-        assert!(export_round(id, &latest, Some(1)).is_err());
+        assert!(export_round(id, &latest, Some(1), workbook::ExportMode::All).is_err());
         assert_eq!(
             run_round(
                 id,

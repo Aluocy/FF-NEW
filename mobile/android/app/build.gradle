@@ -1,0 +1,16 @@
+plugins { id 'com.android.application' version '8.7.3' }
+android {
+    namespace 'com.chimon.outreach.mobiletest'
+    compileSdk 35
+    buildFeatures { buildConfig = true }
+    defaultConfig {
+        applicationId 'com.chimon.outreach.mobiletest'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.1-test'
+        def endpoint = providers.gradleProperty('chimonUrl').orElse('https://mobile-test.example.invalid/mobile').get()
+        if (!(endpoint ==~ /https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?\/mobile/)) throw new GradleException('chimonUrl must be an HTTPS /mobile URL')
+        buildConfigField 'String', 'CHIMON_URL', '"' + endpoint + '"'
+    }
+}

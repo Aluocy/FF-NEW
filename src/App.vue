@@ -1,11 +1,21 @@
 <script setup lang="ts">
+import { useLocale } from './i18n';
+const { t, locale } = useLocale();
 import {computed,nextTick,onMounted,onUnmounted,ref,watch} from 'vue';
 import {invoke} from '@tauri-apps/api/core';
 import WritingRulesEditor from './WritingRules.vue';
 import QuoteDesk from './quote/QuoteDesk.vue';
+import DailyDesk from './daily/DailyDesk.vue';
+import JcLocalDesk from './JcLocalDesk.vue';
+import WorkspaceTypography from './WorkspaceTypography.vue';
+import planeLogo from '../src-tauri/icons/plane.svg';
+import OutreachMark from './OutreachMark.vue';
+import LanguageSwitcher from './i18n/LanguageSwitcher.vue';
+import ThemeToggle from './ThemeToggle.vue';
+import HtmlMailDesk from './HtmlMailDesk.vue';
 import {roundLabel,type DraftVersion,type RoundOverview,type WritingRules,type MailTemplate,type WritingSetup} from './writing';
 import {open,save} from '@tauri-apps/plugin-dialog';
-import {ArrowDownToLine,ArrowLeft,ArrowRight,ArrowUpRight,BookOpen,Check,ChevronDown,ChevronLeft,ChevronRight,Chrome,CircleAlert,FileSpreadsheet,FolderOpen,Inbox,KeyRound,Layers3,LocateFixed,Mail,MonitorOff,Pause,Play,Plus,RotateCcw,Search,Settings2,Sparkles,Square,X} from 'lucide-vue-next';
+import {Archive,ArrowDownToLine,ArrowLeft,ArrowRight,ArrowUpRight,BookOpen,Check,ChevronDown,ChevronLeft,ChevronRight,Chrome,CircleAlert,FileSpreadsheet,FolderOpen,Inbox,KeyRound,Layers3,LocateFixed,Mail,MonitorOff,Pause,Play,Plus,RotateCcw,Search,Settings2,Sparkles,Square,Type,X} from 'lucide-vue-next';
 
 type Job={id:number;name:string;sheet:string;status:string;total:number;rows:number;done:number;missing:number;review:number;working:number;created:number;nextRow:number;runNote:string;startRow:number;runMode:string;runSource:RunSource;runRegenerate:boolean;runDeferred:number;runTotal:number;runDone:number;runFailures:number;firstDataRow:number;lastDataRow:number;needsBrowser:boolean;regenQueued:number;searching:number;generating:number;searchingRow:number|null;generatingRows:string|null;skipped:number};
 type Profile={source:string;url:string;name:string;country:string;description:string;services:string;notice?:string};
@@ -16,9 +26,11 @@ type SheetPreview={draftRows:number;unversionedDraftRows:number;draftRounds:numb
 type LookupProtection={enabled:boolean;threshold:number};
 type Pref={testVersion:boolean;keySaved:boolean;baseUrl:string;model:string;reasoning:string;bridgeStatus:'connected'|'reload'|'disconnected';bridgeVersion:string;concurrency:number;lookupProtection:LookupProtection;backgroundRunEnabled:boolean;keepAwakeStatus:'idle'|'requested'|'failed'};
 const desktop='__TAURI_INTERNALS__' in window;
-const quoteOpened=ref(false);
-const page=ref<'work'|'settings'|'quote'>('work'), list=ref<Job[]>([]), activeId=ref<number|null>(null), detail=ref<Detail|null>(null), pref=ref<Pref>({testVersion:false,keySaved:false,baseUrl:'https://api.liu-dada.com/v1',model:'',reasoning:'xhigh',bridgeStatus:'disconnected',bridgeVersion:'',concurrency:1,lookupProtection:{enabled:true,threshold:3},backgroundRunEnabled:false,keepAwakeStatus:'idle'});
-watch(page,p=>{if(p==='quote')quoteOpened.value=true;});
+const quoteOpened=ref(false),dailyOpened=ref(false);
+const page=ref<'work'|'settings'|'quote'|'daily'|'typography'|'jc'>('work'), list=ref<Job[]>([]), activeId=ref<number|null>(null), detail=ref<Detail|null>(null), pref=ref<Pref>({testVersion:false,keySaved:false,baseUrl:'https://api.liu-dada.com/v1',model:'',reasoning:'xhigh',bridgeStatus:'disconnected',bridgeVersion:'',concurrency:1,lookupProtection:{enabled:true,threshold:3},backgroundRunEnabled:false,keepAwakeStatus:'idle'});
+const jcOpened=ref(false);
+const pageLabels={work:'开发信工作台',settings:'连接与设置',quote:'询盘与报价',daily:'便签',typography:'字体与样式',jc:'JC客户爬取'};
+watch(page,p=>{if(p==='quote')quoteOpened.value=true;if(p==='daily')dailyOpened.value=true;if(p==='jc')jcOpened.value=true;});
 const lookupProtectionOpen=ref(false), lookupProtectionEnabled=ref(true), lookupProtectionThreshold=ref<number|string>(3);
 const lookupProtectionDialog=ref<HTMLFormElement|null>(null), lookupProtectionButton=ref<HTMLButtonElement|null>(null);
 let lookupBackdropPointer:number|null=null, lookupBackdropClick=false;
@@ -45,13 +57,24 @@ const viewing=ref<number|null>(null), confirmBatch=ref<BatchMode|null>(null), ba
 const roundOverview=computed(()=>detail.value?.roundOverview), currentRound=computed(()=>roundOverview.value?.rounds.find(r=>r.number===roundOverview.value?.currentRound));
 const historical=computed(()=>viewing.value!==null&&viewing.value!==currentRound.value?.number);
 const shownRound=computed(()=>historical.value?roundOverview.value?.rounds.find(r=>r.number===viewing.value):currentRound.value);
+const roundPickerLabel=computed(()=>{
+  const round=shownRound.value??currentRound.value;
+  return round?roundLabel(round)+(round.number===currentRound.value?.number?t('（当前）'):''):'';
+});
 const setupModal=ref<'template'|'rules'|'snapshot'|null>(null), setup=ref<WritingSetup|null>(null), ruleEdit=ref<WritingRules|null>(null), chosenTemplate=ref<{path:string|null;data:MailTemplate}|null>(null);
+const htmlMail=ref<{initial?:{subject:string;body:string}}|null>(null);
+type ExportMode = 'all' | 'success' | 'failure';
 const management=ref(false), exportModal=ref(false), exportSelection=ref<number|null>(null);
+const exportMode=ref<ExportMode>('all');
 const versions=ref<DraftVersion[]>([]), companyRound=ref<number|null>(null);
 const deleteTarget=ref<{round:number|null;company:number|null;text:string}|null>(null);
 const pickedVersion=computed(()=>versions.value.find(v=>v.number===companyRound.value));
 const olderDraft=computed(()=>companyRound.value!==null&&companyRound.value!==currentRound.value?.number);
 const displayedMail=computed(()=>historical.value||olderDraft.value?pickedVersion.value:preview.value);
+function openHtmlMail(useDraft=false){
+  const mail=displayedMail.value;
+  htmlMail.value=useDraft&&mail?{initial:{subject:mail.subject,body:mail.body}}:{};
+}
 type StartPosition = 'resume' | 'remaining' | 'row' | 'all';
 type RunSource = 'all' | 'JC' | 'WCA';
 type ScopeRequest = { id: number; limit: number; startRow: number; regenerateExisting: boolean; source: RunSource };
@@ -385,11 +408,17 @@ function retryReviewAndContinue(){
   void act('retry-review',async()=>{const n=await invoke<number>('retry_review_and_continue',{id:j.id});ok.value='先重跑 '+count(n)+' 家待复核公司，再自动处理原范围的剩余公司。';});
 }
 function retryLookups(){const j=current.value;if(!j)return;void act('retry-lookups',async()=>{const n=await invoke<number>('retry_lookups',{id:j.id});ok.value=n?`已重新排队 ${n} 家，请选择开始位置，或点击「试跑 20 家」。`:'没有需要重新查询的失败记录。';});}
-function openExport(){exportSelection.value=historical.value?viewing.value:currentRound.value?.number??null;exportModal.value=true;}
-function download(){const j=current.value;if(!j)return;const round=exportSelection.value;void act('export',async()=>{
+function openExport(){
+  exportSelection.value=historical.value?viewing.value:currentRound.value?.number??null;
+  exportMode.value='all';
+  error.value='';
+  exportModal.value=true;
+}
+function download(){const j=current.value;if(!j)return;const round=exportSelection.value, mode=exportMode.value;void act('export',async()=>{
   const tag=round===null?'最新稿':versionName(round).replace(' · ','-').replace(/[<>:"/\\|?*]/g,'-');
-  const path=await save({defaultPath:j.name.replace(/\.xlsx$/i,'')+'-开发信-'+tag+'.xlsx',filters:[{name:'Excel',extensions:['xlsx']}]});
-  if(path){await invoke('export_job',{id:j.id,path,round});exportModal.value=false;ok.value='已导出：'+nameOnly(path);}
+  const suffix=mode==='success'?'-成功项':mode==='failure'?'-失败项':'';
+  const path=await save({defaultPath:j.name.replace(/\.xlsx$/i,'')+'-开发信-'+tag+suffix+'.xlsx',filters:[{name:'Excel',extensions:['xlsx']}]});
+  if(path){await invoke('export_job',{id:j.id,path,round,mode});exportModal.value=false;ok.value='已导出：'+nameOnly(path);}
 });}
 function retry(c:Company){if(current.value)void act('retry',async()=>{await invoke('retry_item',{id:current.value?.id,company:c.id});ok.value='已放回待处理队列';});}
 function beginManual(c:Company){manual.value=c.profile?{...c.profile}:{source:c.sources.split(',')[0],url:'',name:c.name,country:'',description:'',services:''};}
@@ -453,266 +482,311 @@ function install() {
 }
 async function copy(text:string){try{await navigator.clipboard.writeText(text);ok.value='已复制';}catch{error.value='无法访问剪贴板';}}
 async function openQuoteMail(hit:{job:number;company:number;round:number}){switchJob(hit.job);if(hit.round>0)viewing.value=hit.round;await refresh();preview.value=await invoke<Company>('company_detail',{id:hit.job,company:hit.company});if(hit.round>0){companyRound.value=hit.round;await loadVersions(hit.job,hit.company);}}
-const count=(n:number)=>new Intl.NumberFormat('zh-CN').format(n);
+const numberFormat=computed(()=>new Intl.NumberFormat(locale.value));
+const count=(n:number)=>numberFormat.value.format(n);
 </script>
 <template>
  <div class="shell">
   <aside class="sidebar">
-   <div class="brand"><div class="brand-icon"><Mail :size="22" :stroke-width="1.9"/></div><div><strong>CHIMON<span>.</span></strong><small>OUTREACH STUDIO</small></div></div>
+   <div class="brand"><button class="brand-icon brand-notes" type="button" :aria-label="t('打开每日工作便签')" :aria-current="page==='daily'?'page':undefined" :title="t('打开每日工作便签')" @click="page='daily'"><img :src="planeLogo" alt="" width="38" height="38"></button><div><strong>CHIMON<span>.</span></strong><small class="brand-hint">{{ t('点击左侧logo进入便签') }}</small></div></div>
    <nav class="side-work" aria-labelledby="side-work-label">
-    <div id="side-work-label" class="nav-label">工作空间</div>
-    <button class="nav" :class="{selected:page==='work'}" :aria-current="page==='work'?'page':undefined" @click="page='work'"><Layers3 :size="18"/>开发信工作台<ChevronRight :size="14" class="nav-arrow"/></button>
-    <button class="nav" :class="{selected:page==='quote'}" :aria-current="page==='quote'?'page':undefined" @click="page='quote'"><Inbox :size="18"/>询盘与报价<ChevronRight :size="14" class="nav-arrow"/></button>
+    <div id="side-work-label" class="nav-label">{{ t('工作空间') }}</div>
+    <button class="nav" :class="{selected:page==='work'}" :aria-current="page==='work'?'page':undefined" @click="page='work'"><Layers3 :size="18"/>{{ t('开发信工作台') }}<ChevronRight :size="14" class="nav-arrow"/></button>
+    <button class="nav" :class="{selected:page==='quote'}" :aria-current="page==='quote'?'page':undefined" @click="page='quote'"><Inbox :size="18"/>{{ t('询盘与报价') }}<ChevronRight :size="14" class="nav-arrow"/></button>
+    <button v-if="desktop" class="nav" :class="{selected:page==='jc'}" :aria-current="page==='jc'?'page':undefined" @click="page='jc'"><Archive :size="18"/>{{ t('JC客户爬取') }}<ChevronRight :size="14" class="nav-arrow"/></button>
    </nav>
    <section class="side-recent" aria-labelledby="side-recent-label">
-    <div class="nav-label recent-label"><span id="side-recent-label">最近任务</span><button title="导入工作簿" aria-label="导入工作簿" @click="importOpen=true"><Plus :size="15"/></button></div>
-    <div v-if="!list.length" class="side-empty">暂无工作簿</div>
+    <div class="nav-label recent-label"><span id="side-recent-label">{{ t('最近任务') }}</span><button :title="t('导入工作簿')" :aria-label="t('导入工作簿')" @click="importOpen=true"><Plus :size="15"/></button></div>
+    <div v-if="!list.length" class="side-empty">{{ t('暂无工作簿') }}</div>
     <div v-else class="side-jobs">
-     <button v-for="j in list.slice(0,12)" :key="j.id" class="job-nav" :class="{on:activeId===j.id&&page==='work'}" @click="switchJob(j.id)" :title="j.name"><FileSpreadsheet :size="15"/><span>{{ j.name.replace(/\.xlsx$/i,'') }}</span></button>
+     <button v-for="j in list.slice(0,12)" :key="j.id" class="job-nav" :aria-current="activeId===j.id&&page==='work'?'true':undefined" @click="switchJob(j.id)" :title="j.name"><FileSpreadsheet :size="15"/><span>{{ j.name.replace(/\.xlsx$/i,'') }}</span></button>
     </div>
    </section>
    <nav class="side-system" aria-labelledby="side-system-label">
-    <div id="side-system-label" class="nav-label">系统管理</div>
-    <button class="nav" :class="{selected:page==='settings'}" :aria-current="page==='settings'?'page':undefined" @click="page='settings'"><Settings2 :size="18"/>连接与设置<ChevronRight :size="14" class="nav-arrow"/></button>
+    <div id="side-system-label" class="nav-label">{{ t('系统管理') }}</div>
+    <button class="nav" :class="{selected:page==='settings'}" :aria-current="page==='settings'?'page':undefined" @click="page='settings'"><Settings2 :size="18"/>{{ t('连接与设置') }}<ChevronRight :size="14" class="nav-arrow"/></button>
+    <button class="nav" :class="{selected:page==='typography'}" :aria-current="page==='typography'?'page':undefined" @click="page='typography'"><Type :size="18"/>{{ t('字体与样式') }}<ChevronRight :size="14" class="nav-arrow"/></button>
    </nav>
-   <div class="side-foot"><div class="dot green"></div><div><b>本机工作空间</b><small>Windows 单机版 · v0.1.0</small></div></div>
+   <div class="side-foot"><div class="dot green"></div><div><b>{{ t('本机工作空间') }}</b><small>{{ t('Windows 单机版 · v0.1.0') }}</small></div></div>
   </aside>
   <main>
-   <header class="top"><span>{{page==='settings'?'系统管理':'工作空间'}} <ChevronRight :size="12"/> <strong>{{page==='work'?'开发信工作台':page==='quote'?'询盘与报价':'连接与设置'}}<template v-if="pref.testVersion">（测试版）</template></strong></span><button class="connection" @click="page='settings'"><i class="dot" :class="bridgeOnline?'green':'gold'"></i><span>Chrome {{bridgeLabel}}</span></button></header>
-   <div class="workspace">
-    <div v-if="error||ok" class="toast" :class="{error}" role="status"><component :is="error?CircleAlert:Check" :size="17"/><span>{{error||ok}}</span><button title="关闭通知" @click="error='';ok=''"><X :size="16"/></button></div>
+   <header class="top"><span>{{page==='settings'||page==='typography'?t('系统管理'):t('工作空间')}} <ChevronRight :size="12"/> <strong>{{t(pageLabels[page])}}<template v-if="pref.testVersion">{{ t('（测试版）') }}</template></strong></span><div class="top-tools"><LanguageSwitcher/><ThemeToggle/><button class="connection" @click="page='settings'"><i class="dot" :class="bridgeOnline?'green':'gold'"></i><span><bdi>Chrome</bdi> {{t(bridgeLabel)}}</span></button></div></header>
+   <div class="workspace" :class="{'workspace-notes':page==='daily','workspace-outreach':page==='work'}">
+    <div class="workspace-backdrop" aria-hidden="true"><OutreachMark/></div>
+    <div v-if="error||ok" class="toast" :class="{error}" role="status"><component :is="error?CircleAlert:Check" :size="17"/><span>{{t(error||ok)}}</span><button :title="t('关闭通知')" @click="error='';ok=''"><X :size="16"/></button></div>
     <template v-if="page==='work'">
-     <section class="hero">
-      <div class="hero-content"><div class="eyebrow"><span></span> CHIMON OUTREACH</div><h1>开发信工作台<span>.</span></h1><p>将客户表变成一封封有针对性的邮件。按公司查找资料，<br class="wide"/>匹配自营航线，再把正文和标题写回 Excel。</p><button class="btn primary" @click="importOpen=true"><Plus :size="17"/> 导入工作簿 <ArrowUpRight :size="15"/></button></div>
-      <svg class="hero-art" viewBox="0 0 425 225" fill="none" aria-hidden="true"><defs><linearGradient id="trace" x1="50" y1="190" x2="400" y2="20" gradientUnits="userSpaceOnUse"><stop stop-color="#554354"/><stop offset=".57" stop-color="#db729e"/><stop offset="1" stop-color="#d6b46b"/></linearGradient><pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" stroke="#b76996" stroke-opacity=".16"/></pattern></defs><path d="M0 0H425V225H0Z" fill="url(#grid)"/><g stroke="#80566e" stroke-opacity=".35"><ellipse cx="292" cy="113" rx="103" ry="77"/><ellipse cx="292" cy="113" rx="67" ry="77"/><ellipse cx="292" cy="113" rx="30" ry="77"/><path d="M190 113H394M212 72c42 24 125 24 160 0M212 154c42-24 125-24 160 0"/></g><path d="M89 190c37-3 69-26 96-51 21-18 88-90 193-86" stroke="url(#trace)" stroke-width="2" stroke-dasharray="5 6"/><path d="M186 139c37 29 97 37 166 19" stroke="#5d997f" stroke-opacity=".6" stroke-dasharray="3 6"/><circle cx="89" cy="190" r="4" fill="#e07ba8"/><circle cx="186" cy="139" r="5" fill="#ef88b5"/><circle cx="378" cy="53" r="5" fill="#d5b66c"/><circle cx="352" cy="158" r="4" fill="#7fc9a6"/><path d="m264 84 40-14-23 35-5-15-12-6Zm12 6 28-20" stroke="#f6a5c5" stroke-width="1.7" stroke-linejoin="round"/><g fill="#ad829e" font-family="monospace" font-size="9" letter-spacing="1.5"><text x="300" y="200">AIR FREIGHT</text><text x="92" y="208">CHINA</text></g></svg>
+     <section class="hero" aria-labelledby="outreach-title">
+      <div class="hero-content">
+       <p class="eyebrow"><span></span> CHIMON <b aria-hidden="true">/</b> OUTREACH</p>
+       <h1 id="outreach-title">{{ t('开发信工作台') }}</h1>
+       <p class="hero-summary">{{ t('导入客户表，查找公司资料并匹配航线。生成的标题和正文可写回 Excel。') }}</p>
+      </div>
+      <button class="btn primary" @click="importOpen=true"><Plus :size="16"/>{{ t('导入工作簿') }}<ArrowUpRight :size="14"/></button>
      </section>
      <template v-if="current">
-      <div class="section-top"><div><p class="eyebrow muted">当前工作簿</p><h2>{{current.name.replace(/\.xlsx$/i,'')}}</h2></div><span class="pill" :class="current.status">{{jobLabels[current.status]||current.status}}</span></div>
+      <div class="section-top"><div><p class="eyebrow muted">{{ t('当前工作簿') }}</p><h2 dir="auto">{{current.name.replace(/\.xlsx$/i,'')}}</h2></div><span class="pill" :class="current.status">{{t(jobLabels[current.status]||current.status)}}</span></div>
       <div v-show="!historical" class="progress-card">
-       <div class="progress-top"><div><b>整表进度 · 已处理 {{count(handled)}} / {{count(current.total)}} 家</b><small>含已生成、未查到和待复核。</small></div><strong>{{percent}}</strong></div>
-       <progress :value="handled" :max="current.total||1" :aria-label="'整表已处理 '+handled+' 家，共 '+current.total+' 家'"/>
+       <div class="progress-top"><div><b>{{ t('整表进度 · 已处理') }} {{count(handled)}} / {{count(current.total)}} {{ t('家') }}</b><small>{{ t('含已生成、未查到和待复核。') }}</small></div><strong>{{percent}}</strong></div>
+       <progress :value="handled" :max="current.total||1" :aria-label="t('整表已处理 ')+handled+t(' 家，共 ')+current.total+t(' 家')"/>
        <div v-if="current.runTotal" class="run-progress">
-        <div><b>{{runTitles[current.runMode]}} · {{count(current.runDone)}} / {{count(current.runTotal)}} 家</b><small>{{progressRange}} · {{sourceLabels[current.runSource]}}<template v-if="current.runDeferred"> · {{count(current.runDeferred)}} 家暂未纳入</template><template v-if="current.runFailures"> · {{count(current.runFailures)}} 家未出新稿</template></small></div>
+        <div><b>{{t(runTitles[current.runMode])}} · {{count(current.runDone)}} / {{count(current.runTotal)}} {{ t('家') }}</b><small>{{t(progressRange)}} · {{t(sourceLabels[current.runSource])}}<template v-if="current.runDeferred"> · {{count(current.runDeferred)}} {{ t('家暂未纳入') }}</template><template v-if="current.runFailures"> · {{count(current.runFailures)}} {{ t('家未出新稿') }}</template></small></div>
         <div v-if="runPending&&current.nextRow">
-         <small>队列首项 · Excel 第 {{current.nextRow}} 行</small>
-         <small v-if="current.searchingRow">正在查找 · Excel 第 {{current.searchingRow}} 行</small>
-         <small v-if="current.generatingRows">正在生成 · Excel 第 {{current.generatingRows}} 行</small>
+         <small>{{ t('队列首项 · Excel 第') }} {{current.nextRow}} {{ t('行') }}</small>
+         <small v-if="current.searchingRow">{{ t('正在查找 · Excel 第') }} {{current.searchingRow}} {{ t('行') }}</small>
+         <small v-if="current.generatingRows">{{ t('正在生成 · Excel 第') }} {{current.generatingRows}} {{ t('行') }}</small>
         </div>
        </div>
-       <p v-if="running&&current.needsBrowser&&!bridgeOnline&&!current.working" class="notice" role="status">{{pref.bridgeStatus==='reload'?'当前公司需要查网页。请在连接与设置中准备扩展，再到 Chrome 扩展页重新加载。':'当前公司需要查网页。连接 Chrome 扩展后会自动继续。'}}</p>
+       <p v-if="running&&current.needsBrowser&&!bridgeOnline&&!current.working" class="notice" role="status">{{pref.bridgeStatus==='reload'?t('当前公司需要查网页。请在连接与设置中准备扩展，再到 Chrome 扩展页重新加载。'):t('当前公司需要查网页。连接 Chrome 扩展后会自动继续。')}}</p>
        <p v-if="current.runNote" class="notice" role="status">{{current.runNote}}</p>
-       <div v-if="current.regenQueued" class="queue-note" role="status"><span><b>{{count(current.regenQueued)}} 家</b> 等待重新生成<template v-if="trialPending"> · 试跑结束后手动启动</template><template v-else-if="runPending"> · {{!running && current.runMode==='normal'?'也可先处理排队项':'当前批次处理完后继续'}}</template></span><button v-if="!running&&(!runPending||current.runMode==='normal')" class="btn gold-outline" :disabled="!!busy||!!current.working" @click="runQueued">{{runPending?'先运行排队项':'运行排队项'}}</button></div>
+       <div v-if="current.regenQueued" class="queue-note" role="status"><span><b>{{count(current.regenQueued)}} {{ t('家') }}</b> {{ t('等待重新生成') }}<template v-if="trialPending"> {{ t('· 试跑结束后手动启动') }}</template><template v-else-if="runPending"> · {{!running && current.runMode==='normal'?t('也可先处理排队项'):t('当前批次处理完后继续')}}</template></span><button v-if="!running&&(!runPending||current.runMode==='normal')" class="btn gold-outline" :disabled="!!busy||!!current.working" @click="runQueued">{{runPending?t('先运行排队项'):t('运行排队项')}}</button></div>
        <fieldset v-if="!running" class="start-position" :disabled="!!busy">
-        <legend>开始位置</legend>
+        <legend>{{ t('开始位置') }}</legend>
         <div class="start-options">
          <label v-if="runPending" class="start-option">
           <input v-model="startPosition" type="radio" name="start-position" value="resume">
-          <span>从上次运行停止位置开始</span>
+          <span>{{ t('从上次运行停止位置开始') }}</span>
          </label>
          <label v-if="hasRemainingQueue" class="start-option">
           <input v-model="startPosition" type="radio" name="start-position" value="remaining">
-          <span>筛选上次剩余队列</span>
+          <span>{{ t('筛选上次剩余队列') }}</span>
          </label>
          <label class="start-option">
           <input v-model="startPosition" type="radio" name="start-position" value="row">
-          <span>重新从指定 Excel 行开始</span>
+          <span>{{ t('重新从指定 Excel 行开始') }}</span>
          </label>
          <label class="start-option">
           <input v-model="startPosition" type="radio" name="start-position" value="all">
-          <span>从整表开始</span>
+          <span>{{ t('从整表开始') }}</span>
          </label>
         </div>
         <p v-if="startPosition==='resume'" class="start-hint">
-         {{sourceLabels[current.runSource]}} · {{current.runRegenerate?'重新生成已有稿件':'跳过已有稿件'}} · <template v-if="current.nextRow">下一家在 Excel 第 {{current.nextRow}} 行 · </template>剩余 {{count(remainingCompanies)}} 家
-        </p>
+         {{t(sourceLabels[current.runSource])}} · {{current.runRegenerate?t('重新生成已有稿件'):t('跳过已有稿件')}} · <template v-if="current.nextRow">{{ t('下一家在 Excel 第') }} {{current.nextRow}} {{ t('行 ·') }} </template>{{ t('剩余') }} {{count(remainingCompanies)}} {{ t('家') }} </p>
         <div v-else class="start-settings">
          <label v-if="startPosition==='row'" class="toolbar-field row-field">
-          <span>起始 Excel 行</span>
+          <span>{{ t('起始 Excel 行') }}</span>
           <input v-model="startInput" type="text" inputmode="numeric" maxlength="7" :placeholder="String(current.firstDataRow)" aria-describedby="start-row-range" @keyup.enter="run(0)">
          </label>
-         <label class="toolbar-field run-source-field">公司来源
-          <select v-model="runSource">
-           <option v-for="(label, source) in sourceLabels" :key="source" :value="source">{{label}}</option>
+         <label class="toolbar-field run-source-field">{{ t('公司来源') }} <select v-model="runSource">
+           <option v-for="(label, source) in sourceLabels" :key="source" :value="source">{{t(label)}}</option>
           </select>
          </label>
-         <label class="toolbar-field existing-drafts-field">已有稿件
-          <select v-model="regenerateExisting">
-           <option :value="false">跳过</option><option :value="true">重新生成</option>
+         <label class="toolbar-field existing-drafts-field">{{ t('已有稿件') }} <select v-model="regenerateExisting">
+           <option :value="false">{{ t('跳过') }}</option><option :value="true">{{ t('重新生成') }}</option>
           </select>
          </label>
-         <span v-if="startPosition==='row'" id="start-row-range" class="start-hint">数据行范围 {{current.firstDataRow}}–{{current.lastDataRow}}</span>
-         <span v-if="runSource!=='all'" class="start-hint">双来源公司也会纳入，需要网页查询时只查 {{runSource}}。</span>
-         <span v-if="filteringRemaining" class="start-hint">在上次未完成的 {{count(remainingCompanies+current.runDeferred)}} 家中筛选，其余公司保留在剩余队列。</span>
-         <span v-else-if="!regenerateExisting" class="start-hint">正式运行时，之前未查到或待复核的公司也会按行重试。</span>
-         <span v-if="current.working" class="start-hint">当前公司处理完后可切换范围。</span>
+         <span v-if="startPosition==='row'" id="start-row-range" class="start-hint">{{ t('数据行范围') }} {{current.firstDataRow}}–{{current.lastDataRow}}</span>
+         <span v-if="runSource!=='all'" class="start-hint">{{ t('双来源公司也会纳入，需要网页查询时只查') }} {{runSource}}。</span>
+         <span v-if="filteringRemaining" class="start-hint">{{ t('在上次未完成的') }} {{count(remainingCompanies+current.runDeferred)}} {{ t('家中筛选，其余公司保留在剩余队列。') }}</span>
+         <span v-else-if="!regenerateExisting" class="start-hint">{{ t('正式运行时，之前未查到或待复核的公司也会按行重试。') }}</span>
+         <span v-if="current.working" class="start-hint">{{ t('当前公司处理完后可切换范围。') }}</span>
         </div>
        </fieldset>
        <div class="actions run-actions">
         <div class="run-controls">
-         <label class="toolbar-field concurrency-field" title="同时处理的公司数；网页查询每次一家"><span>并发</span><select :value="pref.concurrency" :disabled="!!busy" aria-label="同时处理的公司数" @change="saveConcurrency"><option v-for="n in 5" :key="n" :value="n">{{n}} 家</option></select></label>
-         <button ref="lookupProtectionButton" class="btn subdued" :disabled="!!busy" @click="openLookupProtection"><CircleAlert :size="15"/>异常暂停 · {{pref.lookupProtection.enabled?pref.lookupProtection.threshold+' 家':'已关闭'}}</button>
-         <template v-if="running"><button class="btn pink-outline" :disabled="!!busy" @click="pause"><Pause :size="15"/>暂停</button><button class="btn subdued" :disabled="!!busy" @click="stop"><Square :size="15"/>结束运行</button></template>
+         <label class="toolbar-picker concurrency-field" :title="t('同时处理的公司数；网页查询每次一家')">
+          <span class="toolbar-picker-name">{{ t('并发') }}</span>
+          <span class="toolbar-picker-value" aria-hidden="true"><bdi>{{ count(pref.concurrency) }} {{ t('家') }}</bdi><ChevronDown :size="14"/></span>
+          <select :value="pref.concurrency" :disabled="!!busy" :aria-label="t('同时处理的公司数')" @change="saveConcurrency">
+           <option v-for="n in 5" :key="n" :value="n">{{ count(n) }} {{ t('家') }}</option>
+          </select>
+         </label>
+         <button ref="lookupProtectionButton" class="btn subdued" :disabled="!!busy" @click="openLookupProtection"><CircleAlert :size="15"/>{{ t('异常暂停 ·') }} {{pref.lookupProtection.enabled?pref.lookupProtection.threshold+t(' 家'):t('已关闭')}}</button>
+         <template v-if="running"><button class="btn pink-outline" :disabled="!!busy" @click="pause"><Pause :size="15"/>{{ t('暂停') }}</button><button class="btn subdued" :disabled="!!busy" @click="stop"><Square :size="15"/>{{ t('结束运行') }}</button></template>
          <template v-else>
-          <button class="btn primary" :disabled="!!busy||(startPosition!=='resume'&&!!current.working)||(rebuildingScope&&!regenerateExisting&&current.status==='done'&&!current.missing)" @click="run(0)"><Play :size="15"/>{{runButtonLabel}}</button>
-          <button v-if="!filteringRemaining" class="btn subdued" :disabled="!!busy||(rebuildingScope?regenerateExisting:current.runMode==='scoped_regen')||repeatPending||trialPending||reviewPending||!!current.working||current.status==='done'" @click="run(20)"><Sparkles :size="15"/>试跑 20 家</button>
+          <button class="btn primary" :disabled="!!busy||(startPosition!=='resume'&&!!current.working)||(rebuildingScope&&!regenerateExisting&&current.status==='done'&&!current.missing)" @click="run(0)"><Play :size="15"/>{{t(runButtonLabel)}}</button>
+          <button v-if="!filteringRemaining" class="btn subdued" :disabled="!!busy||(rebuildingScope?regenerateExisting:current.runMode==='scoped_regen')||repeatPending||trialPending||reviewPending||!!current.working||current.status==='done'" @click="run(20)"><Sparkles :size="15"/>{{ t('试跑 20 家') }}</button>
          </template>
         </div>
-        <div><button class="btn subdued" :disabled="!!busy" @click="openExport"><ArrowDownToLine :size="16"/>导出 Excel</button></div>
+        <div><button class="btn subdued" :disabled="!!busy" @click="openExport"><ArrowDownToLine :size="16"/>{{ t('导出 Excel') }}</button></div>
        </div>
       </div>
-      <section v-if="currentRound" class="round-panel" aria-label="开发信轮次">
-       <div class="round-line"><div><p class="eyebrow muted">当前生成轮</p><h3>{{roundLabel(currentRound)}}</h3><p class="round-summary">{{count(currentRound.generated)}} 家有稿 · {{count(currentRound.failed)}} 家上次失败 · {{count(current.total-currentRound.attempted)}} 家未出结果</p></div>
-        <div class="round-buttons"><label class="toolbar-field round-picker"><span>查看轮次</span><select :value="viewing??''" @change="viewRound(($event.target as HTMLSelectElement).value?Number(($event.target as HTMLSelectElement).value):null)"><option value="">{{roundLabel(currentRound)}}（当前）</option><option v-for="r in roundOverview?.rounds.filter(r=>r.number!==currentRound?.number)" :key="r.number" :value="r.number">{{roundLabel(r)}}</option></select></label><button class="btn subdued" @click="management=true">历史管理</button></div>
+      <div v-show="!historical" class="metrics"><div><span><Layers3 :size="15"/> {{ t('公司总数') }}</span><b>{{count(current.total)}}</b><small>{{count(current.rows)}} {{ t('条 Excel 数据') }}</small></div><div><span class="mint"><Check :size="15"/> {{ t('已生成') }}</span><b>{{count(current.done)}}</b><small>{{ t('正文和标题均已保存') }}</small></div><div><span class="amber"><Search :size="15"/> {{ t('未查到') }}</span><b>{{count(current.missing)}}</b><small>{{ t('导出时两列留空') }}</small></div><div><span class="pink"><CircleAlert :size="15"/> {{ t('待复核') }}</span><b>{{count(current.review)}}</b><small>{{ t('可重试或补充公司资料') }}</small></div></div>
+      <section v-if="currentRound" class="round-panel" :aria-label="t('开发信轮次')">
+       <div class="round-line"><div class="round-heading"><p class="eyebrow muted">{{ t('当前生成轮') }}</p><h3>{{roundLabel(currentRound)}}</h3><p class="round-summary">{{count(currentRound.generated)}} {{ t('家有稿 ·') }} {{count(currentRound.failed)}} {{ t('家上次失败 ·') }} {{count(current.total-currentRound.attempted)}} {{ t('家未出结果') }}</p></div>
+        <div class="round-buttons round-controls">
+         <label class="toolbar-picker round-picker">
+          <span class="toolbar-picker-name">{{ t('查看轮次') }}</span>
+          <span class="toolbar-picker-value" aria-hidden="true"><bdi>{{ roundPickerLabel }}</bdi><ChevronDown :size="14"/></span>
+          <select :value="viewing??''" @change="viewRound(($event.target as HTMLSelectElement).value?Number(($event.target as HTMLSelectElement).value):null)">
+           <option value="">{{roundLabel(currentRound)}}{{ t('（当前）') }}</option>
+           <option v-for="r in roundOverview?.rounds.filter(r=>r.number!==currentRound?.number)" :key="r.number" :value="r.number">{{roundLabel(r)}}</option>
+          </select>
+         </label>
+         <button class="btn subdued" @click="management=true">{{ t('历史管理') }}</button>
+        </div>
        </div>
-       <div class="round-line round-settings"><div><small>{{currentRound.locked?'下一轮的模板与规则':'本轮的模板与规则'}}</small><span :title="roundOverview?.templateName">{{roundOverview?.templateName}}</span></div><div class="round-buttons"><button class="btn subdued" :disabled="!!busy" @click="openSetup('template')"><BookOpen :size="15"/>预览 / 更换模板</button><button class="btn subdued" :disabled="!!busy" @click="openSetup('rules')"><Settings2 :size="15"/>写信规则</button></div></div>
-       <div class="round-buttons batch-buttons"><button class="btn subdued" :disabled="!!busy||running||!!current.working" @click="openBatch('all')">全部重新生成本轮</button><button class="btn gold-outline" :disabled="!!busy||running||!!current.working||!currentRound.failed" @click="openBatch('failed')">全部重新生成本轮失败的（{{count(currentRound.failed)}}）</button><button class="btn primary" :disabled="!!busy||running||!!current.working" @click="openBatch('next')">全部重新生成下一轮 <ArrowRight :size="14"/></button></div>
-       <p v-if="historical&&shownRound" class="notice">正在查看 {{roundLabel(shownRound)}}。生成操作仍作用于当前轮。 <button class="text-btn" @click="openSetup('snapshot',shownRound.number)">查看这一轮的模板与规则</button></p>
+       <div class="round-line round-settings"><div><small>{{currentRound.locked?t('下一轮的模板与规则'):t('本轮的模板与规则')}}</small><span :title="roundOverview?.templateName">{{roundOverview?.templateName}}</span></div><div class="round-buttons"><button class="btn subdued" :disabled="!!busy" @click="openSetup('template')"><BookOpen :size="15"/>{{ t('预览 / 更换模板') }}</button><button class="btn subdued" :disabled="!!busy" @click="openSetup('rules')"><Settings2 :size="15"/>{{ t('写信规则') }}</button></div></div>
+       <div class="round-buttons batch-buttons"><button class="btn subdued" :disabled="!!busy||running||!!current.working" @click="openBatch('all')">{{ t('全部重新生成本轮') }}</button><button class="btn gold-outline" :disabled="!!busy||running||!!current.working||!currentRound.failed" @click="openBatch('failed')">{{ t('全部重新生成本轮失败的（') }}{{count(currentRound.failed)}}）</button><button class="btn primary" :disabled="!!busy||running||!!current.working" @click="openBatch('next')">{{ t('全部重新生成下一轮') }} <ArrowRight :size="14"/></button></div>
+       <p v-if="historical&&shownRound" class="notice">{{ t('正在查看') }} {{roundLabel(shownRound)}}{{ t('。生成操作仍作用于当前轮。') }} <button class="text-btn" @click="openSetup('snapshot',shownRound.number)">{{ t('查看这一轮的模板与规则') }}</button></p>
       </section>
-      <div v-show="!historical" class="metrics"><div><span><Layers3 :size="15"/> 公司总数</span><b>{{count(current.total)}}</b><small>{{count(current.rows)}} 条 Excel 数据</small></div><div><span class="mint"><Check :size="15"/> 已生成</span><b>{{count(current.done)}}</b><small>正文和标题均已保存</small></div><div><span class="amber"><Search :size="15"/> 未查到</span><b>{{count(current.missing)}}</b><small>导出时两列留空</small></div><div><span class="pink"><CircleAlert :size="15"/> 待复核</span><b>{{count(current.review)}}</b><small>可重试或补充公司资料</small></div></div>
       <section class="table-card">
-       <div class="table-top"><h3>{{historical&&shownRound?roundLabel(shownRound)+' · 公司稿件':'公司队列'}}</h3><div class="table-tools"><button v-if="historical" class="btn subdued" :disabled="!!busy" @click="openExport"><ArrowDownToLine :size="15"/>导出 Excel</button><button v-if="!historical&&current.review" class="btn gold-outline" :disabled="!!busy||running||repeatPending||trialPending||reviewPending||!!current.working" @click="retryReviewAndContinue"><RotateCcw :size="14"/>重跑待复核并继续</button><button v-if="!historical&&(current.missing||current.review)" class="btn subdued" :disabled="!!busy||running||repeatPending||trialPending||reviewPending||!!current.working" @click="retryLookups">重新查询失败项</button><label class="search"><Search :size="15"/><input v-model="search" placeholder="搜索公司" aria-label="搜索公司"></label></div></div>
-       <div class="tabs"><button v-for="[k,label] in tabs" :key="k" :class="{current:filter===k}" @click="filter=k">{{historical&&k==='open'?'未生成':historical&&k==='review'?'失败':label}}</button></div>
-       <div v-if="!historical&&selected.size" class="selection-bar"><b>已选 {{count(selected.size)}} 家</b><button class="btn gold-outline" :disabled="!!busy" @click="enqueueCompanies([...selected])"><RotateCcw :size="14"/>重新生成选中项</button><button class="btn subdued" :disabled="!!busy" @click="markSelectedCompanies(true)">跳过选中公司</button><button class="btn subdued" :disabled="!!busy" @click="markSelectedCompanies(false)">取消跳过</button><button class="text-btn" @click="selected.clear()">清空选择</button></div>
-       <div class="table-scroll"><table><thead><tr><th v-if="!historical" class="select-col"><input type="checkbox" aria-label="选择本页公司" :checked="!!pageCompanies.length&&pagePicked===pageCompanies.length" :indeterminate="pagePicked>0&&pagePicked<pageCompanies.length" :disabled="!pageCompanies.length" @change="togglePage(($event.target as HTMLInputElement).checked)"></th><th>公司名称</th><th>来源</th><th>Excel 行</th><th>状态</th><th><span class="sr-only">打开</span></th></tr></thead><tbody>
-        <tr v-for="c in pageCompanies" :key="c.id" :id="'company-row-' + c.id" :class="{'selected-row':selected.has(c.id),'located-row':locatedCompany===c.id}"><td v-if="!historical" class="select-col"><input type="checkbox" :checked="selected.has(c.id)" :aria-label="'选择 '+c.name" @change="toggleCompany(c.id,($event.target as HTMLInputElement).checked)"></td><td><button class="company-name" @click="openCompany(c)">{{c.name}}</button></td><td><span class="source" v-for="source in c.sources.split(',')" :key="source">{{source}}</span></td><td>{{c.firstRow}}<small v-if="c.rowCount>1"> · {{c.rowCount}} 条</small></td><td><span class="pill" :class="c.skipped?'skipped':c.status">{{c.skipped?'已跳过':historical?(c.status==='done'?'已生成':c.status==='review'?'失败':'未生成'):stateLabels[c.status]}}</span><span v-if="shownRound" class="pill round-pill">V{{shownRound.number}}</span><span v-if="!historical&&!c.skipped&&c.roundFailed&&c.status==='done'" class="pill review round-pill">重做失败 · 保留本轮稿</span><button v-if="!historical&&!c.skipped&&!c.body&&c.priorRound" class="text-btn round-pill" @click="openCompany(c);companyRound=c.priorRound">查看 V{{c.priorRound}} 旧稿</button><span v-if="!historical&&c.queued&&!['searching','generating'].includes(c.status)" class="pill queued">待重生成</span></td><td><button class="icon-btn" :aria-label="'查看 '+c.name" @click="openCompany(c)"><ChevronRight :size="16"/></button></td></tr>
+       <div class="table-top"><h3>{{historical&&shownRound?roundLabel(shownRound)+t(' · 公司稿件'):t('公司队列')}}</h3><div class="table-tools"><button v-if="historical" class="btn subdued" :disabled="!!busy" @click="openExport"><ArrowDownToLine :size="15"/>{{ t('导出 Excel') }}</button><button v-if="!historical&&current.review" class="btn gold-outline" :disabled="!!busy||running||repeatPending||trialPending||reviewPending||!!current.working" @click="retryReviewAndContinue"><RotateCcw :size="14"/>{{ t('重跑待复核并继续') }}</button><button v-if="!historical&&(current.missing||current.review)" class="btn subdued" :disabled="!!busy||running||repeatPending||trialPending||reviewPending||!!current.working" @click="retryLookups">{{ t('重新查询失败项') }}</button><label class="search"><Search :size="15"/><input v-model="search" :placeholder="t('搜索公司')" :aria-label="t('搜索公司')"></label></div></div>
+       <div class="tabs" role="group" :aria-label="t('按生成状态筛选')"><button v-for="[k,label] in tabs" :key="k" :aria-pressed="filter===k" @click="filter=k">{{historical&&k==='open'?t('未生成'):historical&&k==='review'?t('失败'):label}}</button></div>
+       <div v-if="!historical&&selected.size" class="selection-bar"><b>{{ t('已选') }} {{count(selected.size)}} {{ t('家') }}</b><button class="btn gold-outline" :disabled="!!busy" @click="enqueueCompanies([...selected])"><RotateCcw :size="14"/>{{ t('重新生成选中项') }}</button><button class="btn subdued" :disabled="!!busy" @click="markSelectedCompanies(true)">{{ t('跳过选中公司') }}</button><button class="btn subdued" :disabled="!!busy" @click="markSelectedCompanies(false)">{{ t('取消跳过') }}</button><button class="text-btn" @click="selected.clear()">{{ t('清空选择') }}</button></div>
+       <div class="table-scroll"><table><thead><tr><th v-if="!historical" class="select-col"><input type="checkbox" :aria-label="t('选择本页公司')" :checked="!!pageCompanies.length&&pagePicked===pageCompanies.length" :indeterminate="pagePicked>0&&pagePicked<pageCompanies.length" :disabled="!pageCompanies.length" @change="togglePage(($event.target as HTMLInputElement).checked)"></th><th>{{ t('公司名称') }}</th><th>{{ t('来源') }}</th><th>{{ t('Excel 行') }}</th><th>{{ t('状态') }}</th><th><span class="sr-only">{{ t('打开') }}</span></th></tr></thead><tbody>
+        <tr v-for="c in pageCompanies" :key="c.id" :id="'company-row-' + c.id" :class="{'selected-row':selected.has(c.id),'located-row':locatedCompany===c.id}"><td v-if="!historical" class="select-col"><input type="checkbox" :checked="selected.has(c.id)" :aria-label="t('选择 ')+c.name" @change="toggleCompany(c.id,($event.target as HTMLInputElement).checked)"></td><td><button class="company-name" @click="openCompany(c)">{{c.name}}</button></td><td><span class="source" v-for="source in c.sources.split(',')" :key="source">{{source}}</span></td><td>{{c.firstRow}}<small v-if="c.rowCount>1"> · {{c.rowCount}} {{ t('条') }}</small></td><td><span class="pill" :class="c.skipped?'skipped':c.status">{{c.skipped?t('已跳过'):historical?(c.status==='done'?t('已生成'):c.status==='review'?t('失败'):t('未生成')):t(stateLabels[c.status])}}</span><span v-if="shownRound" class="pill round-pill">V{{shownRound.number}}</span><span v-if="!historical&&!c.skipped&&c.roundFailed&&c.status==='done'" class="pill review round-pill">{{ t('重做失败 · 保留本轮稿') }}</span><button v-if="!historical&&!c.skipped&&!c.body&&c.priorRound" class="text-btn round-pill" @click="openCompany(c);companyRound=c.priorRound">{{ t('查看 V') }}{{c.priorRound}} {{ t('旧稿') }}</button><span v-if="!historical&&c.queued&&!['searching','generating'].includes(c.status)" class="pill queued">{{ t('待重生成') }}</span></td><td><button class="icon-btn" :aria-label="t('查看 ')+c.name" @click="openCompany(c)"><ChevronRight :size="16"/></button></td></tr>
        </tbody></table></div>
-       <div v-if="!pageCompanies.length" class="empty-list">当前筛选下没有公司</div>
-       <div class="paging company-paging"><div><span>共 {{count(detail?.matched||0)}} 家</span><label>每页 <select v-model="pageSize" aria-label="每页显示公司数"><option v-for="size in [10,25,50,100]" :key="size" :value="size">{{size}} 家</option></select></label></div><div class="page-buttons" aria-label="公司列表页码"><button class="icon-btn" aria-label="上一页" :disabled="pageNumber===1" @click="goPage(pageNumber-1)"><ChevronLeft :size="16"/></button><template v-for="p in nearbyPages" :key="p"><button v-if="typeof p==='number'" class="icon-btn page-number" :class="{current:pageNumber===p}" :aria-current="pageNumber===p?'page':undefined" :aria-label="'第 '+p+' 页'" @click="goPage(p)">{{p}}</button><span v-else class="page-gap" aria-hidden="true">…</span></template><button class="icon-btn" aria-label="下一页" :disabled="pageNumber===pageCount" @click="goPage(pageNumber+1)"><ChevronRight :size="16"/></button></div><form class="page-jump" @submit.prevent="jumpPage"><label>跳至 <input v-model="jumpInput" type="text" inputmode="numeric" maxlength="7" :placeholder="String(pageNumber)" :disabled="pageCount===1" :aria-label="'跳到页码，最多 '+pageCount+' 页'"></label><button class="btn subdued" :disabled="pageCount===1||!jumpInput.trim()">前往</button></form>
+       <div v-if="!pageCompanies.length" class="empty-list">{{ t('当前筛选下没有公司') }}</div>
+       <div class="paging company-paging"><div><span>{{ t('共') }} {{count(detail?.matched||0)}} {{ t('家') }}</span><label>{{ t('每页') }} <select v-model="pageSize" :aria-label="t('每页显示公司数')"><option v-for="size in [10,25,50,100]" :key="size" :value="size">{{size}} {{ t('家') }}</option></select></label></div><div class="page-buttons" :aria-label="t('公司列表页码')"><button class="icon-btn" :aria-label="t('上一页')" :disabled="pageNumber===1" @click="goPage(pageNumber-1)"><ChevronLeft :size="16"/></button><template v-for="p in nearbyPages" :key="p"><button v-if="typeof p==='number'" class="icon-btn page-number" :class="{current:pageNumber===p}" :aria-current="pageNumber===p?'page':undefined" :aria-label="t('第 ')+p+t(' 页')" @click="goPage(p)">{{p}}</button><span v-else class="page-gap" aria-hidden="true">…</span></template><button class="icon-btn" :aria-label="t('下一页')" :disabled="pageNumber===pageCount" @click="goPage(pageNumber+1)"><ChevronRight :size="16"/></button></div><form class="page-jump" @submit.prevent="jumpPage"><label>{{ t('跳至') }} <input v-model="jumpInput" type="text" inputmode="numeric" maxlength="7" :placeholder="String(pageNumber)" :disabled="pageCount===1" :aria-label="t('跳到页码，最多 ')+pageCount+t(' 页')"></label><button class="btn subdued" :disabled="pageCount===1||!jumpInput.trim()">{{ t('前往') }}</button></form>
         <button class="btn subdued locate-processing" :disabled="locatingProcessing||!current.working"
-          :title="current.working?'跳到最近开始搜索或生成的公司':'当前没有正在搜索或生成的公司'" @click="locateProcessing">
-          <LocateFixed :size="14"/>定位处理进度
-        </button>
+          :title="current.working?t('跳到最近开始搜索或生成的公司'):t('当前没有正在搜索或生成的公司')" @click="locateProcessing">
+          <LocateFixed :size="14"/>{{ t('定位处理进度') }} </button>
        </div>
       </section>
      </template>
      <template v-else>
-      <div class="section-top"><div><p class="eyebrow muted">WORKBOOKS</p><h2>我的工作簿</h2></div><span class="count-tag">{{list.length}} 项任务</span></div>
-      <section class="empty-card"><div class="empty-icon"><Inbox :size="29" :stroke-width="1.45"/></div><h3>从一张客户表开始</h3><p>导入含有公司名称和源头文件的 .xlsx，系统会按公司归并查找。<br class="wide"/>每次进展自动保存，随时可以暂停、继续或导出。</p><button class="btn subdued" @click="importOpen=true"><FolderOpen :size="16"/> 选择 Excel</button></section>
-      <div class="steps"><div><span>01</span><FileSpreadsheet :size="18"/><div><b>导入客户表</b><small>非洲客户表预设 · 可自选列</small></div></div><div><span>02</span><Search :size="18"/><div><b>查找公司资料</b><small>JCtrans / WCA 登录页面</small></div></div><div><span>03</span><Mail :size="18"/><div><b>生成并导出</b><small>按原行写回两列</small></div></div></div>
+      <div class="section-top"><div><p class="eyebrow muted">WORKBOOKS</p><h2>{{ t('我的工作簿') }}</h2></div><span class="count-tag">{{list.length}} {{ t('项任务') }}</span></div>
+      <section class="empty-card"><div class="empty-icon"><Inbox :size="29" :stroke-width="1.45"/></div><h3>{{ t('从一张客户表开始') }}</h3><p>{{ t('导入含有公司名称和源头文件的 .xlsx，系统会按公司归并查找。') }}<br class="wide"/>{{ t('每次进展自动保存，随时可以暂停、继续或导出。') }}</p><button class="btn subdued" @click="importOpen=true"><FolderOpen :size="16"/> {{ t('选择 Excel') }}</button></section>
+      <div class="steps"><div><span>01</span><FileSpreadsheet :size="18"/><div><b>{{ t('导入客户表') }}</b><small>{{ t('非洲客户表预设 · 可自选列') }}</small></div></div><div><span>02</span><Search :size="18"/><div><b>{{ t('查找公司资料') }}</b><small>{{ t('JCtrans / WCA 登录页面') }}</small></div></div><div><span>03</span><Mail :size="18"/><div><b>{{ t('生成并导出') }}</b><small>{{ t('按原行写回两列') }}</small></div></div></div>
      </template>
     </template>
+    <section v-if="page==='typography'" aria-labelledby="workspace-typography-title">
+     <header class="settings-title"><p class="eyebrow"><span></span> {{ t('系统管理') }}</p><h1 id="workspace-typography-title">{{ t('字体与样式') }}</h1><p>{{ t('显示文字按各自的原字号缩放。输入框和编辑器使用指定字号。') }}</p></header>
+     <WorkspaceTypography/>
+    </section>
     <QuoteDesk v-if="quoteOpened" v-show="page==='quote'" @open-mail="openQuoteMail"/>
+    <DailyDesk v-if="dailyOpened" v-show="page==='daily'" :active="page==='daily'"/>
+    <JcLocalDesk v-if="jcOpened" v-show="page==='jc'" :test-version="pref.testVersion"/>
     <template v-if="page==='settings'">
-     <div class="settings-title"><p class="eyebrow"><span></span> CONNECTIONS</p><h1>连接与设置<span>.</span></h1><p>在这台电脑连接模型和浏览器，以后可直接打开任务继续。</p></div>
+     <header class="settings-title"><p class="eyebrow"><span></span> {{ t('系统管理') }}</p><h1>{{ t('连接与设置') }}</h1><p>{{ t('管理本机的模型、浏览器连接与运行设置。') }}</p></header>
      <section class="settings-card">
       <div class="set-head">
        <div class="set-icon"><KeyRound :size="21"/></div>
-       <div><h2>模型连接</h2><p>使用自己的 API Key，从网关选择开发信模型。</p></div>
-       <span class="pill" :class="pref.keySaved?'done':'pending'">{{pref.keySaved?'已保存 Key':'未配置'}}</span>
+       <div><h2>{{ t('模型连接') }}</h2><p>{{ t('使用自己的 API Key，从网关选择开发信模型。') }}</p></div>
+       <span class="pill" :class="pref.keySaved?'done':'pending'">{{pref.keySaved?t('已保存 Key'):t('未配置')}}</span>
       </div>
-      <dl><div><dt>网关</dt><dd>{{pref.baseUrl}}</dd></div><div><dt>当前模型</dt><dd>{{pref.model||'—'}}</dd></div><div><dt>推理强度</dt><dd>{{pref.reasoning}}</dd></div></dl>
-      <label class="field">API Key<input v-model="key" type="password" autocomplete="off" placeholder="粘贴你的网关 API Key" @keyup.enter="saveKey()"></label>
+      <dl><div><dt>{{ t('网关') }}</dt><dd>{{pref.baseUrl}}</dd></div><div><dt>{{ t('当前模型') }}</dt><dd>{{pref.model||'—'}}</dd></div><div><dt>{{ t('推理强度') }}</dt><dd>{{pref.reasoning}}</dd></div></dl>
+      <label class="field">API Key<input v-model="key" type="password" autocomplete="off" :placeholder="t('粘贴你的网关 API Key')" @keyup.enter="saveKey()"></label>
       <div class="actions">
-       <div><button class="btn primary" :disabled="!key.trim()||!!busy" @click="saveKey()"><Check :size="16"/>保存 Key</button></div>
-       <button v-if="pref.keySaved" class="text-btn" :disabled="!!busy" @click="saveKey(true)">移除 Key</button>
+       <div><button class="btn primary" :disabled="!key.trim()||!!busy" @click="saveKey()"><Check :size="16"/>{{ t('保存 Key') }}</button></div>
+       <button v-if="pref.keySaved" class="text-btn" :disabled="!!busy" @click="saveKey(true)">{{ t('移除 Key') }}</button>
       </div>
       <div class="model-selection">
-       <label class="field">生成模型
-        <select v-model="modelChoice" :disabled="!pref.keySaved||!!busy||modelCatalogLoading||!modelChoices.length" aria-describedby="model-help">
-         <option v-if="!modelChoices.length" disabled value="">暂无模型</option>
+       <label class="field">{{ t('生成模型') }} <select v-model="modelChoice" :disabled="!pref.keySaved||!!busy||modelCatalogLoading||!modelChoices.length" aria-describedby="model-help">
+         <option v-if="!modelChoices.length" disabled value="">{{ t('暂无模型') }}</option>
          <option v-for="model in modelChoices" :key="model" :value="model">{{model}}</option>
         </select>
        </label>
        <div class="actions"><div>
-        <button class="btn subdued" :disabled="!pref.keySaved||!!busy||modelCatalogLoading" @click="loadModels"><RotateCcw :size="15"/>{{modelCatalogLoading?'正在读取…':'刷新模型列表'}}</button>
-        <button class="btn primary" :disabled="!pref.keySaved||!!busy||modelCatalogLoading||!modelDirty" @click="saveModel"><Check :size="16"/>保存模型</button>
-        <button class="btn subdued" :disabled="!pref.keySaved||modelDirty||!pref.model||!!busy" @click="checkModel"><Sparkles :size="16"/>{{busy==='model'?'正在测试…':'测试连接'}}</button>
+        <button class="btn subdued" :disabled="!pref.keySaved||!!busy||modelCatalogLoading" @click="loadModels"><RotateCcw :size="15"/>{{modelCatalogLoading?t('正在读取…'):t('刷新模型列表')}}</button>
+        <button class="btn primary" :disabled="!pref.keySaved||!!busy||modelCatalogLoading||!modelDirty" @click="saveModel"><Check :size="16"/>{{ t('保存模型') }}</button>
+        <button class="btn subdued" :disabled="!pref.keySaved||modelDirty||!pref.model||!!busy" @click="checkModel"><Sparkles :size="16"/>{{busy==='model'?t('正在测试…'):t('测试连接')}}</button>
        </div></div>
        <p v-if="modelCatalogError" class="inline-error" role="status">{{modelCatalogError}}</p>
-       <p id="model-help" class="model-help">{{!pref.keySaved?'保存 Key 后即可获取模型列表。':modelDirty?'先保存模型，再测试连接。':'模型保存后从下一家开始使用；已在生成的公司会用原模型完成。'}}</p>
+       <p id="model-help" class="model-help">{{!pref.keySaved?t('保存 Key 后即可获取模型列表。'):modelDirty?t('先保存模型，再测试连接。'):t('模型保存后从下一家开始使用；已在生成的公司会用原模型完成。')}}</p>
       </div>
      </section>
-     <section class="settings-card"><div class="set-head"><div class="set-icon chrome"><Chrome :size="21"/></div><div><h2>Chrome 扩展</h2><p>使用当前 Chrome 用户里的 JCtrans 和 WCA 登录。<span v-if="pref.bridgeVersion"> 需要扩展 {{pref.bridgeVersion}}。</span></p></div><span class="pill" :class="bridgeOnline?'done':'missing'">{{bridgeLabel}}</span></div><ol class="instructions"><li>点击下方按钮准备本机扩展。</li><li>已安装：在 <code>chrome://extensions</code> 找到 CHIMON 扩展卡片，点「重新加载」。</li><li>首次安装：开启开发者模式，选择「加载已解压的扩展程序」，只选直接包含 <code>manifest.json</code> 的目录。</li><li>打开 CHIMON 扩展菜单，点「连接工作台」。</li></ol><div class="actions"><div><button class="btn primary" :disabled="!!busy" @click="install"><FolderOpen :size="16"/>准备 Chrome 扩展</button><button class="btn subdued" @click="copy('chrome://extensions')">复制扩展页地址</button></div></div><div v-if="folder"><p class="path" @click="copy(folder)">{{folder}}</p><button class="btn subdued" @click="copy(folder)">复制扩展目录</button></div></section>
+     <section class="settings-card"><div class="set-head"><div class="set-icon chrome"><Chrome :size="21"/></div><div><h2>{{ t('Chrome 扩展') }}</h2><p>{{ t('使用当前 Chrome 用户里的 JCtrans 和 WCA 登录。') }}<span v-if="pref.bridgeVersion"> {{ t('需要扩展') }} {{pref.bridgeVersion}}。</span></p></div><span class="pill" :class="bridgeOnline?'done':'missing'">{{t(bridgeLabel)}}</span></div><ol class="instructions"><li>{{ t('点击下方按钮准备本机扩展。') }}</li><li>{{ t('已安装：在') }} <code>chrome://extensions</code> {{ t('找到 CHIMON 扩展卡片，点「重新加载」。') }}</li><li>{{ t('首次安装：开启开发者模式，选择「加载已解压的扩展程序」，只选直接包含') }} <code>manifest.json</code> {{ t('的目录。') }}</li><li>{{ t('打开 CHIMON 扩展菜单，点「连接工作台」。') }}</li></ol><div class="actions"><div><button class="btn primary" :disabled="!!busy" @click="install"><FolderOpen :size="16"/>{{ t('准备 Chrome 扩展') }}</button><button class="btn subdued" @click="copy('chrome://extensions')">{{ t('复制扩展页地址') }}</button></div></div><div v-if="folder"><p class="path" @click="copy(folder)">{{folder}}</p><button class="btn subdued" @click="copy(folder)">{{ t('复制扩展目录') }}</button></div></section>
      <section class="settings-card">
       <div class="set-head">
        <div class="set-icon"><MonitorOff :size="21"/></div>
-       <div><h2>熄屏后继续运行</h2><p>保持工作台打开。需要网页查询时，同时保持 Chrome 和扩展连接。</p></div>
+       <div><h2>{{ t('熄屏后继续运行') }}</h2><p>{{ t('保持工作台打开。需要网页查询时，同时保持 Chrome 和扩展连接。') }}</p></div>
       </div>
       <label class="lookup-protection-toggle background-run-toggle">
-       <input type="checkbox" role="switch" :checked="pref.backgroundRunEnabled" :disabled="!!busy||!desktop" @change="saveBackgroundRun"/>
-       有任务运行时防止电脑自动睡眠
-      </label>
+       <input type="checkbox" role="switch" :checked="pref.backgroundRunEnabled" :disabled="!!busy||!desktop" @change="saveBackgroundRun"/> {{ t('有任务运行时防止电脑自动睡眠') }} </label>
       <p v-if="pref.backgroundRunEnabled" class="background-run-status" role="status">
-       {{pref.keepAwakeStatus==='requested'?'已向 Windows 请求保持唤醒。':pref.keepAwakeStatus==='failed'?'Windows 未接受防睡眠请求，工作台会自动重试。':'有队列运行时自动生效。'}}
+       {{pref.keepAwakeStatus==='requested'?t('已向 Windows 请求保持唤醒。'):pref.keepAwakeStatus==='failed'?t('Windows 未接受防睡眠请求，工作台会自动重试。'):t('有队列运行时自动生效。')}}
       </p>
-      <p class="background-run-status">屏幕仍可按 Windows 设置熄灭。手动睡眠、休眠或关机会中断运行。</p>
+      <p class="background-run-status">{{ t('屏幕仍可按 Windows 设置熄灭。手动睡眠、休眠或关机会中断运行。') }}</p>
      </section>
     </template>
-    <footer>CHIMON INTERNATIONAL LOGISTICS <span>·</span> OUTREACH STUDIO</footer>
+    <footer v-if="page==='work'">CHIMON INTERNATIONAL LOGISTICS <span>·</span> OUTREACH STUDIO</footer>
    </div>
   </main>
   <div v-if="lookupProtectionOpen" class="veil" @pointerdown="lookupBackdropDown" @pointerup="lookupBackdropUp" @pointercancel="lookupBackdropCancel" @click.self="clickLookupBackdrop">
    <form ref="lookupProtectionDialog" class="modal" role="dialog" aria-modal="true" aria-labelledby="lookup-protection-title" tabindex="-1" @submit.prevent="saveLookupProtection" @keydown.esc.stop="closeLookupProtection">
-    <div class="modal-head"><div class="set-icon"><CircleAlert :size="22"/></div><h2 id="lookup-protection-title">网页查询暂停保护</h2><button type="button" class="icon-btn" aria-label="关闭" @click="closeLookupProtection"><X :size="19"/></button></div>
-    <p>同一站连续多家公司遇到网页查询错误时，可以自动暂停任务。JCtrans 和 WCA 分别计数。</p>
-    <label class="lookup-protection-toggle"><input v-model="lookupProtectionEnabled" type="checkbox" role="switch" :disabled="!!busy"/>开启异常暂停</label>
-    <label v-if="lookupProtectionEnabled" class="field">连续异常多少家后暂停<input v-model.number="lookupProtectionThreshold" type="number" min="1" max="999" step="1" required :disabled="!!busy"/></label>
-    <p>{{lookupProtectionEnabled?'更改后从下一条查询结果重新计数。':'遇到这类错误时，有备用来源就再查一次；仍无法确认的公司标为待复核，队列继续处理。'}} 遇到登录、验证码或站点限制仍会暂停。</p>
+    <div class="modal-head"><div class="set-icon"><CircleAlert :size="22"/></div><h2 id="lookup-protection-title">{{ t('网页查询暂停保护') }}</h2><button type="button" class="icon-btn" :aria-label="t('关闭')" @click="closeLookupProtection"><X :size="19"/></button></div>
+    <p>{{ t('同一站连续多家公司遇到网页查询错误时，可以自动暂停任务。JCtrans 和 WCA 分别计数。') }}</p>
+    <label class="lookup-protection-toggle"><input v-model="lookupProtectionEnabled" type="checkbox" role="switch" :disabled="!!busy"/>{{ t('开启异常暂停') }}</label>
+    <label v-if="lookupProtectionEnabled" class="field">{{ t('连续异常多少家后暂停') }}<input v-model.number="lookupProtectionThreshold" type="number" min="1" max="999" step="1" required :disabled="!!busy"/></label>
+    <p>{{lookupProtectionEnabled?t('更改后从下一条查询结果重新计数。'):t('遇到这类错误时，有备用来源就再查一次；仍无法确认的公司标为待复核，队列继续处理。')}} {{ t('遇到登录、验证码或站点限制仍会暂停。') }}</p>
     <div v-if="error" class="inline-error" role="alert">{{error}}</div>
-    <div class="modal-actions"><button type="button" class="btn subdued" @click="closeLookupProtection">取消</button><button type="submit" class="btn primary" :disabled="!!busy">保存设置</button></div>
+    <div class="modal-actions"><button type="button" class="btn subdued" @click="closeLookupProtection">{{ t('取消') }}</button><button type="submit" class="btn primary" :disabled="!!busy">{{ t('保存设置') }}</button></div>
    </form>
   </div>
   <div v-if="importOpen" class="veil" @click.self="importOpen=false">
-   <section class="modal import-modal" role="dialog" aria-modal="true" aria-label="导入工作簿">
-    <div class="modal-head"><div class="set-icon"><FileSpreadsheet :size="22"/></div><h2>导入工作簿</h2><button class="icon-btn" title="关闭" @click="importOpen=false"><X :size="19"/></button></div>
-    <p>选定要用于查询的 Excel 列。导出时写入开发信正文、标题和版本。</p>
-    <button class="file-choice main-file" @click="pick('book')"><FileSpreadsheet :size="21"/><b>{{infile?nameOnly(infile):'选择 .xlsx 工作簿'}}</b><FolderOpen :size="18"/></button>
+   <section class="modal import-modal" role="dialog" aria-modal="true" :aria-label="t('导入工作簿')">
+    <div class="modal-head"><div class="set-icon"><FileSpreadsheet :size="22"/></div><h2>{{ t('导入工作簿') }}</h2><button class="icon-btn" :title="t('关闭')" @click="importOpen=false"><X :size="19"/></button></div>
+    <p>{{ t('选定要用于查询的 Excel 列。导出时写入开发信正文、标题和版本。') }}</p>
+    <button class="file-choice main-file" @click="pick('book')"><FileSpreadsheet :size="21"/><b>{{infile?nameOnly(infile):t('选择 .xlsx 工作簿')}}</b><FolderOpen :size="18"/></button>
     <div v-if="sheets.length" class="form-grid">
-     <label class="field">工作表<select v-model="sheet"><option v-for="s in sheets" :key="s">{{s}}</option></select></label>
-     <label class="field">列模板<select v-model="preset" @change="choosePreset"><option value="africa">非洲客户表（B 列公司，N 列来源）</option><option value="custom">自定义列</option></select></label>
+     <label class="field">{{ t('工作表') }}<select v-model="sheet"><option v-for="s in sheets" :key="s">{{s}}</option></select></label>
+     <label class="field">{{ t('列模板') }}<select v-model="preset" @change="choosePreset"><option value="africa">{{ t('非洲客户表（B 列公司，N 列来源）') }}</option><option value="custom">{{ t('自定义列') }}</option></select></label>
     </div>
     <div v-if="sheets.length&&preset==='custom'" class="form-grid">
-     <label v-for="[field,label,required] in ([['company','公司名称',true],['source','搜索来源',true],['member','会员号',false],['website','公司网站',false]] as const)" :key="field" class="field">{{label}}
-      <select v-model="mapping[field]"><option :value="required?0:null">{{required?'选择列':'不使用'}}</option><option v-for="col in sheetPreview?.columns||availableColumns" :value="col.number" :key="col.number">{{col.label}}（第 {{col.number}} 列） {{col.title}}</option></select>
+     <label v-for="[field,label,required] in ([['company','公司名称',true],['source','搜索来源',true],['member','会员号',false],['website','公司网站',false]] as const)" :key="field" class="field">{{t(label)}}
+      <select v-model="mapping[field]"><option :value="required?0:null">{{required?t('选择列'):t('不使用')}}</option><option v-for="col in sheetPreview?.columns||availableColumns" :value="col.number" :key="col.number">{{col.label}}{{ t('（第') }} {{col.number}} {{ t('列）') }} {{col.title}}</option></select>
      </label>
-     <label class="field">表头所在行（选填）<input :value="mapping.headerRow??''" type="number" min="1" max="1048576" placeholder="留空自动识别" @input="mapping.headerRow=($event.target as HTMLInputElement).valueAsNumber||null"></label>
+     <label class="field">{{ t('表头所在行（选填）') }}<input :value="mapping.headerRow??''" type="number" min="1" max="1048576" :placeholder="t('留空自动识别')" @input="mapping.headerRow=($event.target as HTMLInputElement).valueAsNumber||null"></label>
     </div>
-    <p v-if="loadingPreview" role="status">正在读取工作表预览…</p>
+    <p v-if="loadingPreview" role="status">{{ t('正在读取工作表预览…') }}</p>
     <p v-else-if="previewError||sheetPreview?.warning" class="inline-error" role="status">{{previewError||sheetPreview?.warning}}</p>
-    <div v-else-if="sheetPreview" class="import-preview"><b>数据预览 · 表头在第 {{sheetPreview.headerRow}} 行</b>
-     <p v-if="sheetPreview.draftRows">检测到 {{count(sheetPreview.draftRows)}} 行已有完整稿件<template v-if="sheetPreview.draftRounds.length">，已标注 {{sheetPreview.draftRounds.map(n => 'V'+n).join('、')}}</template>。</p>
-     <label v-if="sheetPreview.unversionedDraftRows" class="field">未标注版本的稿件归入哪一轮
-      <input v-model="importRound" inputmode="numeric" maxlength="6" :placeholder="'留空使用 V'+defaultImportRound">
+    <div v-else-if="sheetPreview" class="import-preview"><b>{{ t('数据预览 · 表头在第') }} {{sheetPreview.headerRow}} {{ t('行') }}</b>
+     <p v-if="sheetPreview.draftRows">{{ t('检测到') }} {{count(sheetPreview.draftRows)}} {{ t('行已有完整稿件') }}<template v-if="sheetPreview.draftRounds.length">{{ t('，已标注') }} {{sheetPreview.draftRounds.map(n => 'V'+n).join('、')}}</template>。</p>
+     <label v-if="sheetPreview.unversionedDraftRows" class="field">{{ t('未标注版本的稿件归入哪一轮') }} <input v-model="importRound" inputmode="numeric" maxlength="6" :placeholder="t('留空使用 V')+defaultImportRound">
      </label>
-     <div class="table-scroll"><table><thead><tr><th>行号</th><th>公司名称</th><th>搜索来源</th><th v-if="mapping.member">会员号</th><th v-if="mapping.website">公司网站</th></tr></thead><tbody><tr v-for="row in sheetPreview.rows" :key="row.number"><td>{{row.number}}</td><td>{{row.company}}</td><td>{{row.source||'—'}}</td><td v-if="mapping.member">{{row.member||'—'}}</td><td v-if="mapping.website">{{row.website||'—'}}</td></tr></tbody></table></div>
+     <div class="table-scroll"><table><thead><tr><th>{{ t('行号') }}</th><th>{{ t('公司名称') }}</th><th>{{ t('搜索来源') }}</th><th v-if="mapping.member">{{ t('会员号') }}</th><th v-if="mapping.website">{{ t('公司网站') }}</th></tr></thead><tbody><tr v-for="row in sheetPreview.rows" :key="row.number"><td>{{row.number}}</td><td>{{row.company}}</td><td>{{row.source||'—'}}</td><td v-if="mapping.member">{{row.member||'—'}}</td><td v-if="mapping.website">{{row.website||'—'}}</td></tr></tbody></table></div>
     </div>
-    <div class="reference"><button class="file-choice" @click="pick('template')"><BookOpen :size="17"/><span>{{template?nameOnly(template):'邮件模板 · 使用内置版本'}}</span><ChevronRight :size="15"/></button><button class="file-choice" @click="pick('routes')"><Layers3 :size="17"/><span>{{routes?nameOnly(routes):'自营航线 · 使用内置版本'}}</span><ChevronRight :size="15"/></button></div>
-    <div v-if="error" class="inline-error">{{error}}</div><div class="modal-actions"><button class="btn subdued" @click="importOpen=false">取消</button><button class="btn primary" :disabled="!canImport||!!busy" @click="create">{{busy==='import'?'正在读取…':'导入并查看'}} <ArrowRight :size="15"/></button></div>
+    <div class="reference"><button class="file-choice" @click="pick('template')"><BookOpen :size="17"/><span>{{template?nameOnly(template):t('邮件模板 · 使用内置版本')}}</span><ChevronRight :size="15"/></button><button class="file-choice" @click="pick('routes')"><Layers3 :size="17"/><span>{{routes?nameOnly(routes):t('自营航线 · 使用内置版本')}}</span><ChevronRight :size="15"/></button></div>
+    <div v-if="error" class="inline-error">{{error}}</div><div class="modal-actions"><button class="btn subdued" @click="importOpen=false">{{ t('取消') }}</button><button class="btn primary" :disabled="!canImport||!!busy" @click="create">{{busy==='import'?t('正在读取…'):t('导入并查看')}} <ArrowRight :size="15"/></button></div>
    </section>
   </div>
   <div v-if="confirmScope&&current?.id===confirmScope.id" class="veil" @click.self="!busy&&(confirmScope=null)" @keydown.esc="!busy&&(confirmScope=null)">
    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-scope-title">
-    <div class="modal-head"><div class="set-icon"><RotateCcw :size="20"/></div><h2 id="confirm-scope-title">切换处理范围</h2></div>
-    <p>当前批次还有 {{count(remainingCompanies + current.runDeferred)}} 家待处理。本次启动将替换剩余队列，已保存的稿件和历史轮次会保留。</p>
-    <p>{{confirmScope.startRow ? `从 Excel 第 ${confirmScope.startRow} 行开始` : '从整表开始'}} · {{sourceLabels[confirmScope.source]}} · {{confirmScope.limit ? `试跑 ${confirmScope.limit} 家` : confirmScope.regenerateExisting ? '重新生成已有稿件' : '跳过已有稿件'}}</p>
+    <div class="modal-head"><div class="set-icon"><RotateCcw :size="20"/></div><h2 id="confirm-scope-title">{{ t('切换处理范围') }}</h2></div>
+    <p>{{ t('当前批次还有') }} {{count(remainingCompanies + current.runDeferred)}} {{ t('家待处理。本次启动将替换剩余队列，已保存的稿件和历史轮次会保留。') }}</p>
+    <p>{{confirmScope.startRow ? `从 Excel 第 ${confirmScope.startRow} 行开始` : t('从整表开始')}} · {{sourceLabels[confirmScope.source]}} · {{confirmScope.limit ? `试跑 ${confirmScope.limit} 家` : confirmScope.regenerateExisting ? t('重新生成已有稿件') : t('跳过已有稿件')}}</p>
     <div v-if="error" class="inline-error" role="alert">{{error}}</div>
-    <div class="modal-actions"><button class="btn subdued" :disabled="!!busy" @click="confirmScope=null">取消</button><button class="btn primary" :disabled="!!busy||!!current.working" @click="startScope(confirmScope,true)">确认切换并开始</button></div>
+    <div class="modal-actions"><button class="btn subdued" :disabled="!!busy" @click="confirmScope=null">{{ t('取消') }}</button><button class="btn primary" :disabled="!!busy||!!current.working" @click="startScope(confirmScope,true)">{{ t('确认切换并开始') }}</button></div>
    </section>
   </div>
-  <div v-if="confirmBatch&&current&&currentRound" class="veil" @click.self="confirmBatch=null"><section class="modal" role="dialog" aria-modal="true" aria-label="确认生成范围">
-   <div class="modal-head"><div class="set-icon"><RotateCcw :size="20"/></div><h2>{{confirmBatch==='next'?'开始下一轮 · V'+(currentRound.number+1):confirmBatch==='failed'?'重跑本轮失败 · V'+currentRound.number:'重做整轮 · V'+currentRound.number}}</h2></div>
-   <p v-if="confirmBatch==='next'">为全部 {{count(current.total)}} 家公司生成新一轮。较早轮次的稿件会保留。</p><p v-else-if="confirmBatch==='failed'">只重跑本轮 {{count(currentRound.failed)}} 家失败公司。已成功及尚未处理的公司不会加入这次队列。</p><p v-else>重做本轮全部 {{count(current.total)}} 家公司。新稿通过后才替换该公司的本轮稿。</p>
-   <p v-if="hasRemainingQueue" class="notice">还有未完成的队列。确认后将开启所选范围，可以先取消并处理上次剩余队列。</p>
-   <template v-if="confirmBatch==='next'"><p>采用 {{roundOverview?.templateName}} 和已保存的写信规则。</p><div class="round-buttons"><button class="btn subdued" :disabled="!!busy" @click="openSetup('template')">查看或更换模板</button><button class="btn subdued" :disabled="!!busy" @click="openSetup('rules')">查看或编辑规则</button></div><label class="field">轮次名称（选填）<input v-model="batchTitle" maxlength="60" placeholder="例如：圣诞跟进"></label><label class="field">本轮补充要求（选填）<textarea v-model="requirement" maxlength="2000" rows="3" placeholder="例如：简短送上节日问候，重点介绍节后空运询价"/></label></template>
-   <p v-else>沿用本轮原有模板、写信规则和补充要求。</p><div v-if="error" class="inline-error">{{error}}</div>
-   <div class="modal-actions"><button class="btn subdued" @click="confirmBatch=null">取消</button><button class="btn primary" :disabled="!!busy" @click="regenerateBatch">确认开始</button></div>
+  <div v-if="confirmBatch&&current&&currentRound" class="veil" @click.self="confirmBatch=null"><section class="modal" role="dialog" aria-modal="true" :aria-label="t('确认生成范围')">
+   <div class="modal-head"><div class="set-icon"><RotateCcw :size="20"/></div><h2>{{confirmBatch==='next'?t('开始下一轮 · V')+(currentRound.number+1):confirmBatch==='failed'?t('重跑本轮失败 · V')+currentRound.number:t('重做整轮 · V')+currentRound.number}}</h2></div>
+   <p v-if="confirmBatch==='next'">{{ t('为全部') }} {{count(current.total)}} {{ t('家公司生成新一轮。较早轮次的稿件会保留。') }}</p><p v-else-if="confirmBatch==='failed'">{{ t('只重跑本轮') }} {{count(currentRound.failed)}} {{ t('家失败公司。已成功及尚未处理的公司不会加入这次队列。') }}</p><p v-else>{{ t('重做本轮全部') }} {{count(current.total)}} {{ t('家公司。新稿通过后才替换该公司的本轮稿。') }}</p>
+   <p v-if="hasRemainingQueue" class="notice">{{ t('还有未完成的队列。确认后将开启所选范围，可以先取消并处理上次剩余队列。') }}</p>
+   <template v-if="confirmBatch==='next'"><p>{{ t('采用') }} {{roundOverview?.templateName}} {{ t('和已保存的写信规则。') }}</p><div class="round-buttons"><button class="btn subdued" :disabled="!!busy" @click="openSetup('template')">{{ t('查看或更换模板') }}</button><button class="btn subdued" :disabled="!!busy" @click="openSetup('rules')">{{ t('查看或编辑规则') }}</button></div><label class="field">{{ t('轮次名称（选填）') }}<input v-model="batchTitle" maxlength="60" :placeholder="t('例如：圣诞跟进')"></label><label class="field">{{ t('本轮补充要求（选填）') }}<textarea v-model="requirement" maxlength="2000" rows="3" :placeholder="t('例如：简短送上节日问候，重点介绍节后空运询价')"/></label></template>
+   <p v-else>{{ t('沿用本轮原有模板、写信规则和补充要求。') }}</p><div v-if="error" class="inline-error">{{error}}</div>
+   <div class="modal-actions"><button class="btn subdued" @click="confirmBatch=null">{{ t('取消') }}</button><button class="btn primary" :disabled="!!busy" @click="regenerateBatch">{{ t('确认开始') }}</button></div>
   </section></div>
-  <div v-if="setupModal&&setup" class="veil" @click.self="setupModal=null"><section class="modal writing-modal" role="dialog" aria-modal="true" aria-label="模板与写信规则">
-    <div class="modal-head"><h2>{{setupModal==='template'?'基础模板':setupModal==='rules'?'自定义写信规则':'本轮使用的模板与规则'}}</h2><button class="icon-btn" aria-label="关闭" @click="setupModal=null"><X :size="18"/></button></div>
-    <p v-if="setupModal!=='snapshot'">{{currentRound?.locked?'保存后用于下一轮；当前轮沿用开跑时的设置。':'保存后用于本轮。'}}</p>
+  <div v-if="setupModal&&setup" class="veil" @click.self="setupModal=null"><section class="modal writing-modal" role="dialog" aria-modal="true" :aria-label="t('模板与写信规则')">
+    <div class="modal-head"><h2>{{setupModal==='template'?t('基础模板'):setupModal==='rules'?t('自定义写信规则'):t('本轮使用的模板与规则')}}</h2><button class="icon-btn" :aria-label="t('关闭')" @click="setupModal=null"><X :size="18"/></button></div>
+    <p v-if="setupModal!=='snapshot'">{{currentRound?.locked?t('保存后用于下一轮；当前轮沿用开跑时的设置。'):t('保存后用于本轮。')}}</p>
     <template v-if="setupModal!=='rules'"><p><b>{{chosenTemplate?.data.name??setup.template.name}}</b></p><pre class="template-text">{{chosenTemplate?.data.text??setup.template.text}}</pre></template>
-    <template v-if="setupModal==='snapshot'"><p v-if="setup.requirement">本轮补充要求：{{setup.requirement}}</p></template>
+    <template v-if="setupModal==='snapshot'"><p v-if="setup.requirement">{{ t('本轮补充要求：') }}{{setup.requirement}}</p></template>
     <WritingRulesEditor v-if="setupModal!=='template'&&ruleEdit" v-model="ruleEdit" :disabled="setupModal==='snapshot'||!!busy"/>
-    <div v-if="error" class="inline-error">{{error}}</div><div class="modal-actions" v-if="setupModal==='template'"><button class="btn subdued" :disabled="!!busy" @click="pickTemplate(true)">使用内置模板</button><button class="btn subdued" :disabled="!!busy" @click="pickTemplate()">选择 Word 模板</button><button class="btn primary" :disabled="!!busy||!chosenTemplate" @click="storeTemplate">保存模板</button></div>
-    <div class="modal-actions" v-else-if="setupModal==='rules'"><button class="btn subdued" :disabled="!!busy" @click="resetRules">恢复默认规则</button><button class="btn primary" :disabled="!!busy" @click="storeRules">保存规则</button></div>
+    <div v-if="error" class="inline-error">{{error}}</div><div class="modal-actions" v-if="setupModal==='template'"><button class="btn subdued" :disabled="!!busy" @click="pickTemplate(true)">{{ t('使用内置模板') }}</button><button type="button" class="btn subdued" :disabled="!!busy" @click="openHtmlMail()">{{ t('HTML 邮件模板') }}</button><button class="btn subdued" :disabled="!!busy" @click="pickTemplate()">{{ t('选择 Word 模板') }}</button><button class="btn primary" :disabled="!!busy||!chosenTemplate" @click="storeTemplate">{{ t('保存模板') }}</button></div>
+    <div class="modal-actions" v-else-if="setupModal==='rules'"><button class="btn subdued" :disabled="!!busy" @click="resetRules">{{ t('恢复默认规则') }}</button><button class="btn primary" :disabled="!!busy" @click="storeRules">{{ t('保存规则') }}</button></div>
   </section></div>
-  <div v-if="management" class="veil" @click.self="management=false"><section class="modal writing-modal" role="dialog" aria-modal="true" aria-label="历史管理">
-    <div class="modal-head"><h2>轮次历史</h2><button class="icon-btn" aria-label="关闭" @click="management=false"><X :size="18"/></button></div><p>查看、导出或删除本任务的历史。当前生成轮保留。</p>
-    <div v-for="r in roundOverview?.rounds" :key="r.number" class="history-row"><div><b>{{roundLabel(r)}}</b><small>{{count(r.generated)}} 家有稿 · {{count(r.failed)}} 家失败{{r.number===currentRound?.number?' · 当前轮':''}}</small></div><div class="round-buttons"><button class="btn subdued" @click="viewRound(r.number===currentRound?.number?null:r.number);management=false">查看稿件</button><button class="btn subdued" :disabled="!!busy" @click="management=false;openSetup('snapshot',r.number)">查看设置</button><button v-if="r.number!==currentRound?.number" class="btn pink-outline" :disabled="!!busy" @click="deleteTarget={round:r.number,company:null,text:'删除 '+roundLabel(r)+'（'+count(r.generated)+' 家有稿，'+count(r.attempted)+' 条公司记录）？'}">删除整轮</button></div></div>
-    <div class="modal-actions"><button class="btn pink-outline" :disabled="!!busy||(roundOverview?.rounds.length??0)<2" @click="deleteTarget={round:null,company:null,text:'清空本任务全部历史轮（'+count((roundOverview?.rounds.length??1)-1)+' 轮）？'}">清空本任务历史</button></div>
+  <HtmlMailDesk v-if="htmlMail" :initial="htmlMail.initial" @close="htmlMail=null"/>
+  <div v-if="management" class="veil" @click.self="management=false"><section class="modal writing-modal" role="dialog" aria-modal="true" :aria-label="t('历史管理')">
+    <div class="modal-head"><h2>{{ t('轮次历史') }}</h2><button class="icon-btn" :aria-label="t('关闭')" @click="management=false"><X :size="18"/></button></div><p>{{ t('查看、导出或删除本任务的历史。当前生成轮保留。') }}</p>
+    <div v-for="r in roundOverview?.rounds" :key="r.number" class="history-row"><div><b>{{roundLabel(r)}}</b><small>{{count(r.generated)}} {{ t('家有稿 ·') }} {{count(r.failed)}} {{ t('家失败') }}{{r.number===currentRound?.number?t(' · 当前轮'):''}}</small></div><div class="round-buttons"><button class="btn subdued" @click="viewRound(r.number===currentRound?.number?null:r.number);management=false">{{ t('查看稿件') }}</button><button class="btn subdued" :disabled="!!busy" @click="management=false;openSetup('snapshot',r.number)">{{ t('查看设置') }}</button><button v-if="r.number!==currentRound?.number" class="btn pink-outline" :disabled="!!busy" @click="deleteTarget={round:r.number,company:null,text:'删除 '+roundLabel(r)+'（'+count(r.generated)+' 家有稿，'+count(r.attempted)+' 条公司记录）？'}">{{ t('删除整轮') }}</button></div></div>
+    <div class="modal-actions"><button class="btn pink-outline" :disabled="!!busy||(roundOverview?.rounds.length??0)<2" @click="deleteTarget={round:null,company:null,text:'清空本任务全部历史轮（'+count((roundOverview?.rounds.length??1)-1)+' 轮）？'}">{{ t('清空本任务历史') }}</button></div>
   </section></div>
-  <div v-if="exportModal" class="veil" @click.self="exportModal=false"><section class="modal" role="dialog" aria-modal="true" aria-label="选择导出轮次"><div class="modal-head"><h2>导出 Excel</h2></div><label class="field">导出范围<select v-model="exportSelection"><option :value="null">每家公司的最新可用稿（可能来自不同轮）</option><option v-for="r in roundOverview?.rounds" :key="r.number" :value="r.number">{{roundLabel(r)}}</option></select></label><p v-if="exportSelection!==null">只写入 V{{exportSelection}} 的稿件。本轮没稿的公司留空。</p><div v-if="error" class="inline-error">{{error}}</div><div class="modal-actions"><button class="btn subdued" @click="exportModal=false">取消</button><button class="btn primary" :disabled="!!busy" @click="download">选择保存位置</button></div></section></div>
-  <div v-if="preview" class="veil drawer-veil" @click.self="preview=null;manual=null"><aside class="drawer" role="dialog" aria-modal="true" aria-label="公司与开发信详情"><div class="modal-head"><button class="icon-btn" title="返回" @click="preview=null;manual=null"><ArrowLeft :size="19"/></button><div><p class="eyebrow muted">公司资料</p><h2>{{preview.name}}</h2></div><button class="icon-btn" title="关闭" @click="preview=null;manual=null"><X :size="19"/></button></div><p class="drawer-meta"><span class="pill" :class="preview.skipped?'skipped':preview.status">{{preview.skipped?'已跳过':stateLabels[preview.status]}}</span><span>第 {{preview.firstRow}} 行 · {{preview.rowCount}} 条记录</span></p><div class="company-history"><label class="field">查看这家公司的稿件<select v-model="companyRound"><option v-for="r in roundOverview?.rounds" :key="r.number" :value="r.number">{{roundLabel(r)}}</option></select></label><p v-if="olderDraft&&pickedVersion?.status==='failed'" class="notice">这一轮上次失败。{{pickedVersion.note}}</p><p v-if="olderDraft&&!pickedVersion" class="notice">这一轮没有保存这家公司的稿件。</p><div v-if="olderDraft&&pickedVersion" class="round-buttons"><button class="text-btn" :disabled="!!busy" @click="deleteTarget={round:companyRound,company:preview.id,text:'删除 '+preview.name+' 在 '+versionName(companyRound!)+' 的稿件？'}">删除这一版</button><button class="text-btn" :disabled="!!busy" @click="deleteTarget={round:null,company:preview.id,text:'清空 '+preview.name+' 的全部历史稿（'+versions.filter(v=>v.number!==currentRound?.number).length+' 版）？'}">清空这家公司的历史稿</button></div></div><p v-if="!historical&&!olderDraft&&preview.note" class="notice">{{preview.note}}</p><template v-if="manual"><div class="manual"><label class="field">来源<select v-model="manual.source"><option v-for="s in preview.sources.split(',')" :key="s">{{s}}</option></select></label><label class="field">公司详情网址<input v-model="manual.url" placeholder="https://…"></label><label class="field">所在地<input v-model="manual.country" placeholder="国家或地区"></label><label class="field">公司简介<textarea v-model="manual.description" rows="5"/></label><label class="field">服务范围<textarea v-model="manual.services" rows="3"/></label><div v-if="error" class="inline-error">{{error}}</div><div class="modal-actions"><button class="btn subdued" @click="manual=null">取消</button><button class="btn primary" :disabled="!!busy||!manual.url" @click="submitManual(preview)">保存公司资料</button></div></div></template><template v-else><section v-if="preview.profile" class="letter"><h3>{{preview.profile.source}} · {{preview.profile.country||'公司详情'}}</h3><p v-if="preview.profile.notice" class="notice">{{preview.profile.notice}}</p><p>{{preview.profile.description}}</p><p>{{preview.profile.services}}</p><button class="text-btn" @click="copy(preview.profile!.url)">复制详情网址</button></section><section v-if="displayedMail?.body&&displayedMail?.subject" class="letter"><span class="eyebrow muted">开发信标题</span><h3>{{displayedMail.subject}}</h3><span class="eyebrow muted">开发信正文</span><p class="letter-body">{{displayedMail.body}}</p><div class="actions"><div><button class="btn subdued" @click="copy(displayedMail.subject)">复制标题</button><button class="btn subdued" @click="copy(displayedMail.body)">复制正文</button><button v-if="!historical&&!olderDraft&&!preview.skipped" class="btn gold-outline" :disabled="!!busy||preview.queued" @click="enqueueCompanies([preview.id])"><RotateCcw :size="15"/>{{preview.queued?'已排队重新生成':running||hasRemainingQueue?'加入重生成队列':'重新生成这家公司'}}</button></div></div></section><div v-else-if="!historical&&!olderDraft&&!preview.skipped" class="actions"><div><button v-if="['review','missing'].includes(preview.status)" class="btn subdued" :disabled="!!busy||running" @click="retry(preview)">重新排队</button><button v-if="['review','missing','pending','ready'].includes(preview.status)" class="btn primary" :disabled="running" @click="beginManual(preview)">补录公司资料</button><button class="btn gold-outline" :disabled="!!busy||preview.queued" @click="enqueueCompanies([preview.id])"><RotateCcw :size="15"/>{{preview.queued?'已排队重新生成':running||hasRemainingQueue?'加入重生成队列':'重新生成这家公司'}}</button></div></div></template></aside></div>
-  <div v-if="deleteTarget" class="veil delete-veil"><section class="modal" role="alertdialog" aria-modal="true" aria-label="确认删除历史"><div class="modal-head"><h2>删除历史</h2></div><p>{{deleteTarget.text}}</p><p>删除后无法恢复；当前轮、原始 Excel、公司资料和写信设置保留。</p><div v-if="error" class="inline-error">{{error}}</div><div class="modal-actions"><button class="btn subdued" @click="deleteTarget=null">取消</button><button class="btn pink-outline" :disabled="!!busy" @click="removeHistory">确认删除</button></div></section></div>
+  <div v-if="exportModal" class="veil" @click.self="!busy&&(exportModal=false)">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="outreach-export-title">
+      <div class="modal-head"><h2 id="outreach-export-title">{{ t('导出 Excel') }}</h2></div>
+      <label class="field">{{ t('导出轮次') }}
+        <select v-model="exportSelection" :disabled="!!busy">
+          <option :value="null">{{ t('每家公司的最新可用稿（可能来自不同轮）') }}</option>
+          <option v-for="r in roundOverview?.rounds" :key="r.number" :value="r.number">{{roundLabel(r)}}</option>
+        </select>
+      </label>
+      <label class="field">{{ t('导出范围') }}
+        <select v-model="exportMode" :disabled="!!busy">
+          <option value="all">{{ t('导出全部项') }}</option>
+          <option value="success">{{ t('导出成功项') }}</option>
+          <option value="failure">{{ t('导出失败项（所有未生成项）') }}</option>
+        </select>
+      </label>
+      <p v-if="exportMode==='success'">{{ t('只保留正文和标题均已生成的客户行。') }}</p>
+      <p v-else-if="exportMode==='failure'">{{ t('只保留所选范围内没有可用稿件的客户原始资料，包括生成失败、尚未处理或已跳过的客户。') }}</p>
+      <p v-else-if="exportSelection!==null">{{ t('只写入 V') }}{{exportSelection}} {{ t('的稿件。本轮没稿的公司留空。') }}</p>
+      <div v-if="error" class="inline-error">{{t(error)}}</div>
+      <div class="modal-actions"><button class="btn subdued" :disabled="!!busy" @click="exportModal=false">{{ t('取消') }}</button><button class="btn primary" :disabled="!!busy" @click="download">{{ t('选择保存位置') }}</button></div>
+    </section>
+  </div>
+  <div v-if="preview" class="veil drawer-veil" @click.self="preview=null;manual=null"><aside class="drawer" role="dialog" aria-modal="true" :aria-label="t('公司与开发信详情')"><div class="modal-head"><button class="icon-btn" :title="t('返回')" @click="preview=null;manual=null"><ArrowLeft :size="19"/></button><div><p class="eyebrow muted">{{ t('公司资料') }}</p><h2>{{preview.name}}</h2></div><button class="icon-btn" :title="t('关闭')" @click="preview=null;manual=null"><X :size="19"/></button></div><p class="drawer-meta"><span class="pill" :class="preview.skipped?'skipped':preview.status">{{preview.skipped?t('已跳过'):t(stateLabels[preview.status])}}</span><span>{{ t('第') }} {{preview.firstRow}} {{ t('行 ·') }} {{preview.rowCount}} {{ t('条记录') }}</span></p><div class="company-history"><label class="field">{{ t('查看这家公司的稿件') }}<select v-model="companyRound"><option v-for="r in roundOverview?.rounds" :key="r.number" :value="r.number">{{roundLabel(r)}}</option></select></label><p v-if="olderDraft&&pickedVersion?.status==='failed'" class="notice">{{ t('这一轮上次失败。') }}{{pickedVersion.note}}</p><p v-if="olderDraft&&!pickedVersion" class="notice">{{ t('这一轮没有保存这家公司的稿件。') }}</p><div v-if="olderDraft&&pickedVersion" class="round-buttons"><button class="text-btn" :disabled="!!busy" @click="deleteTarget={round:companyRound,company:preview.id,text:'删除 '+preview.name+' 在 '+versionName(companyRound!)+' 的稿件？'}">{{ t('删除这一版') }}</button><button class="text-btn" :disabled="!!busy" @click="deleteTarget={round:null,company:preview.id,text:'清空 '+preview.name+' 的全部历史稿（'+versions.filter(v=>v.number!==currentRound?.number).length+' 版）？'}">{{ t('清空这家公司的历史稿') }}</button></div></div><p v-if="!historical&&!olderDraft&&preview.note" class="notice">{{preview.note}}</p><template v-if="manual"><div class="manual"><label class="field">{{ t('来源') }}<select v-model="manual.source"><option v-for="s in preview.sources.split(',')" :key="s">{{s}}</option></select></label><label class="field">{{ t('公司详情网址') }}<input v-model="manual.url" placeholder="https://…"></label><label class="field">{{ t('所在地') }}<input v-model="manual.country" :placeholder="t('国家或地区')"></label><label class="field">{{ t('公司简介') }}<textarea v-model="manual.description" rows="5"/></label><label class="field">{{ t('服务范围') }}<textarea v-model="manual.services" rows="3"/></label><div v-if="error" class="inline-error">{{error}}</div><div class="modal-actions"><button class="btn subdued" @click="manual=null">{{ t('取消') }}</button><button class="btn primary" :disabled="!!busy||!manual.url" @click="submitManual(preview)">{{ t('保存公司资料') }}</button></div></div></template><template v-else><section v-if="preview.profile" class="letter"><h3>{{preview.profile.source}} · {{preview.profile.country||t('公司详情')}}</h3><p v-if="preview.profile.notice" class="notice">{{preview.profile.notice}}</p><p>{{preview.profile.description}}</p><p>{{preview.profile.services}}</p><button class="text-btn" @click="copy(preview.profile!.url)">{{ t('复制详情网址') }}</button></section><section v-if="displayedMail?.body&&displayedMail?.subject" class="letter"><span class="eyebrow muted">{{ t('开发信标题') }}</span><h3>{{displayedMail.subject}}</h3><span class="eyebrow muted">{{ t('开发信正文') }}</span><p class="letter-body">{{displayedMail.body}}</p><div class="actions"><div><button class="btn subdued" @click="copy(displayedMail.subject)">{{ t('复制标题') }}</button><button class="btn subdued" @click="copy(displayedMail.body)">{{ t('复制正文') }}</button><button type="button" class="btn subdued" @click="openHtmlMail(true)">{{ t('HTML 邮件模板') }}</button><button v-if="!historical&&!olderDraft&&!preview.skipped" class="btn gold-outline" :disabled="!!busy||preview.queued" @click="enqueueCompanies([preview.id])"><RotateCcw :size="15"/>{{preview.queued?t('已排队重新生成'):running||hasRemainingQueue?t('加入重生成队列'):t('重新生成这家公司')}}</button></div></div></section><div v-else-if="!historical&&!olderDraft&&!preview.skipped" class="actions"><div><button v-if="['review','missing'].includes(preview.status)" class="btn subdued" :disabled="!!busy||running" @click="retry(preview)">{{ t('重新排队') }}</button><button v-if="['review','missing','pending','ready'].includes(preview.status)" class="btn primary" :disabled="running" @click="beginManual(preview)">{{ t('补录公司资料') }}</button><button class="btn gold-outline" :disabled="!!busy||preview.queued" @click="enqueueCompanies([preview.id])"><RotateCcw :size="15"/>{{preview.queued?t('已排队重新生成'):running||hasRemainingQueue?t('加入重生成队列'):t('重新生成这家公司')}}</button></div></div></template></aside></div>
+  <div v-if="deleteTarget" class="veil delete-veil"><section class="modal" role="alertdialog" aria-modal="true" :aria-label="t('确认删除历史')"><div class="modal-head"><h2>{{ t('删除历史') }}</h2></div><p>{{t(deleteTarget.text)}}</p><p>{{ t('删除后无法恢复；当前轮、原始 Excel、公司资料和写信设置保留。') }}</p><div v-if="error" class="inline-error">{{error}}</div><div class="modal-actions"><button class="btn subdued" @click="deleteTarget=null">{{ t('取消') }}</button><button class="btn pink-outline" :disabled="!!busy" @click="removeHistory">{{ t('确认删除') }}</button></div></section></div>
  </div>
 </template>

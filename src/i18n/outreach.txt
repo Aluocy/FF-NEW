@@ -1,0 +1,348 @@
+开发信工作台|Outreach desk|Central de prospecção|Área de prospección|Рабочая область рассылок|تعارفی ای میل ڈیسک|Таныстыру хаттары|مساحة رسائل التعريف
+导入客户表，查找公司资料并匹配航线。生成的标题和正文可写回 Excel。|Import a client list, look up company details, and match routes. Save the generated subjects and messages to Excel.|Importe a lista de clientes, pesquise empresas e encontre rotas. Grave os assuntos e textos gerados no Excel.|Importa la lista de clientes, consulta las empresas y busca rutas. Guarda en Excel los asuntos y mensajes generados.|Импортируйте список клиентов, найдите сведения о компаниях и подберите маршруты. Темы и тексты писем можно записать в Excel.|کلائنٹ فہرست درآمد کریں، کمپنیوں کی معلومات اور روٹس تلاش کریں۔ تیار شدہ عنوانات اور پیغامات Excel میں محفوظ کریں۔|Клиенттер тізімін импорттап, компания туралы ақпарат пен бағыттарды табыңыз. Хат тақырыбы мен мәтінін Excel файлына сақтаңыз.|استورد قائمة العملاء وابحث عن الشركات والمسارات. احفظ عناوين الرسائل ونصوصها في Excel.
+最近任务|Recent jobs|Tarefas recentes|Tareas recientes|Недавние задачи|حالیہ کام|Соңғы тапсырмалар|المهام الأخيرة
+导入工作簿|Import workbook|Importar planilha|Importar libro|Импорт книги|ورک بک درآمد کریں|Жұмыс кітабын импорттау|استيراد مصنف
+暂无工作簿|No workbooks yet|Nenhuma planilha|Aún no hay libros|Нет книг|ابھی کوئی ورک بک نہیں|Жұмыс кітабы жоқ|لا توجد مصنفات بعد
+当前工作簿|Current workbook|Planilha atual|Libro actual|Текущая книга|موجودہ ورک بک|Ағымдағы жұмыс кітабы|المصنف الحالي
+我的工作簿|My workbooks|Minhas planilhas|Mis libros|Мои книги|میری ورک بکس|Менің жұмыс кітаптарым|مصنفاتي
+从一张客户表开始|Start with a client list|Comece com uma lista de clientes|Empieza con una lista de clientes|Начните со списка клиентов|کلائنٹ فہرست سے شروع کریں|Клиенттер тізімінен бастаңыз|ابدأ بقائمة العملاء|Comienza con una lista de clientes
+导入含有公司名称和源头文件的 .xlsx，系统会按公司归并查找。|Import an .xlsx with company names and sources. Rows are grouped by company.|Importe um .xlsx com nomes e origens. As linhas são agrupadas por empresa.|Importa un .xlsx con nombres de empresas y fuentes. Las filas se agrupan por empresa.|Импортируйте .xlsx с названиями компаний и источниками. Строки группируются по компаниям.|نام اور ذرائع والی .xlsx فائل درآمد کریں۔ قطاریں کمپنی کے لحاظ سے جمع ہوتی ہیں۔|Компания атаулары мен дереккөздері бар .xlsx файлын импорттаңыз. Жолдар компания бойынша топталады.|استورد ملف .xlsx يتضمن أسماء الشركات ومصادرها. يُجمّع الصفوف حسب الشركة.
+每次进展自动保存，随时可以暂停、继续或导出。|Progress is saved automatically. Pause, resume or export at any time.|O progresso é salvo automaticamente. Pause, retome ou exporte quando quiser.|El progreso se guarda automáticamente. Puedes pausar, continuar o exportar en cualquier momento.|Прогресс сохраняется автоматически. Можно приостановить, продолжить или экспортировать.|پیش رفت خود محفوظ ہوتی ہے۔ کسی بھی وقت روکیں، جاری رکھیں یا برآمد کریں۔|Ілгерілеу автоматты сақталады. Кез келген уақытта кідіртуге, жалғастыруға немесе экспорттауға болады.|يُحفظ التقدم تلقائياً. أوقف العمل مؤقتاً أو استأنفه أو صدّره في أي وقت.
+选择 Excel|Choose Excel file|Selecionar arquivo Excel|Elegir archivo Excel|Выбрать файл Excel|Excel فائل منتخب کریں|Excel файлын таңдау|اختيار ملف Excel
+导入客户表|Import client list|Importar lista de clientes|Importar lista de clientes|Импорт списка клиентов|کلائنٹ فہرست درآمد کریں|Клиенттер тізімін импорттау|استيراد قائمة العملاء
+查找公司资料|Look up companies|Pesquisar empresas|Buscar empresas|Поиск компаний|کمپنیاں تلاش کریں|Компанияларды іздеу|البحث عن الشركات
+生成并导出|Generate and export|Gerar e exportar|Generar y exportar|Создание и экспорт|تیار اور برآمد کریں|Жасау және экспорттау|الإنشاء والتصدير
+非洲客户表预设 · 可自选列|Africa client list preset · columns can be changed|Predefinição África · colunas editáveis|Plantilla África · columnas editables|Шаблон «Африка» · настраиваемые столбцы|افریقہ فہرست کا سانچہ · کالم منتخب کریں|Африка үлгісі · бағандарды таңдауға болады|قالب إفريقيا · الأعمدة قابلة للتعديل
+JCtrans / WCA 登录页面|JCtrans / WCA sign-in|Acesso JCtrans / WCA|Inicio de sesión en JCtrans / WCA|Вход в JCtrans / WCA|JCtrans / WCA لاگ ان|JCtrans / WCA жүйесіне кіру|تسجيل الدخول إلى JCtrans / WCA
+按原行写回两列|Write two columns back to the original rows|Gravar duas colunas nas linhas de origem|Escribir dos columnas en las filas originales|Запись двух столбцов в исходные строки|اصل قطاروں میں دو کالم محفوظ کریں|Бастапқы жолдарға екі бағанды жазу|كتابة عمودين في الصفوف الأصلية
+公司队列|Company queue|Fila de empresas|Cola de empresas|Очередь компаний|کمپنیوں کی قطار|Компаниялар кезегі|قائمة انتظار الشركات
+公司总数|Total companies|Total de empresas|Total de empresas|Всего компаний|کل کمپنیاں|Компаниялар саны|إجمالي الشركات
+公司名称|Company name|Nome da empresa|Nombre de la empresa|Название компании|کمپنی کا نام|Компания атауы|اسم الشركة
+公司来源|Company source|Origem da empresa|Origen de la empresa|Источник данных о компании|کمپنی کا ذریعہ|Компания дереккөзі|مصدر الشركة
+搜索公司|Search companies|Pesquisar empresas|Buscar empresas|Поиск компаний|کمپنیاں تلاش کریں|Компанияларды іздеу|البحث عن الشركات
+全部公司|All companies|Todas as empresas|Todas las empresas|Все компании|تمام کمپنیاں|Барлық компаниялар|كل الشركات
+待处理|Pending|Pendente|Pendiente|В очереди|زیر التوا|Күтілуде|قيد الانتظار
+已生成|Generated|Gerado|Generado|Создано|تیار ہو گیا|Жасалды|تم الإنشاء
+未生成|Not generated|Não gerado|Sin generar|Не создано|تیار نہیں ہوا|Жасалмады|لم يُنشأ
+未查到|Not found|Não encontrado|No encontrado|Не найдено|نہیں ملا|Табылмады|لم يُعثر عليه
+失败|Failed|Falha|Error|Ошибка|ناکام|Сәтсіз|فشل
+待复核|Needs review|Requer revisão|Pendiente de revisión|Нужна проверка|جائزہ درکار|Тексеру қажет|يتطلب مراجعة
+已跳过|Skipped|Ignorado|Omitido|Пропущено|چھوڑ دیا گیا|Өткізілді|تم التخطي
+待开始|Ready|Pronto|Listo|Готово к запуску|تیار|Дайын|جاهز
+处理中|In progress|Em andamento|En curso|В работе|زیر عمل|Орындалуда|قيد التنفيذ
+已暂停|Paused|Pausado|En pausa|Приостановлено|روکا ہوا|Кідіртілді|متوقف مؤقتاً
+已结束|Stopped|Encerrado|Detenido|Остановлено|ختم|Тоқтатылды|متوقف
+待查找|Pending lookup|Aguardando busca|Búsqueda pendiente|Ожидает поиска|تلاش باقی|Іздеу күтілуде|بانتظار البحث
+搜索中|Searching|Pesquisando|Buscando|Поиск…|تلاش جاری|Ізделуде|جارٍ البحث
+待生成|Pending generation|Aguardando geração|Generación pendiente|Ожидает создания|تیاری باقی|Жасау күтілуде|بانتظار الإنشاء
+生成中|Generating|Gerando|Generando|Создание…|تیاری جاری|Жасалуда|جارٍ الإنشاء
+开始位置|Start position|Ponto de início|Punto de inicio|Начальная позиция|آغاز کی جگہ|Бастау орны|نقطة البدء
+从上次运行停止位置开始|Resume from the last stop|Retomar do último ponto|Reanudar desde el último punto|Продолжить с места остановки|پچھلے مقام سے جاری رکھیں|Тоқтаған жерден жалғастыру|الاستئناف من آخر نقطة
+从整表开始|Start from the beginning|Começar do início|Empezar desde el principio|Начать с начала|شروع سے چلائیں|Басынан бастау|البدء من البداية
+暂停|Pause|Pausar|Pausar|Пауза|وقفہ|Кідірту|إيقاف مؤقت
+结束运行|Stop run|Encerrar execução|Detener ejecución|Остановить запуск|عمل ختم کریں|Орындалуды тоқтату|إنهاء التشغيل
+导出 Excel|Export Excel|Exportar Excel|Exportar a Excel|Экспорт в Excel|Excel برآمد کریں|Excel файлына экспорттау|التصدير إلى Excel
+导入并查看|Import and open|Importar e abrir|Importar y abrir|Импортировать и открыть|درآمد کر کے کھولیں|Импорттау және ашу|استيراد وفتح
+选择 .xlsx 工作簿|Choose an .xlsx workbook|Selecionar planilha .xlsx|Elegir un libro .xlsx|Выбрать книгу .xlsx|.xlsx ورک بک منتخب کریں|.xlsx жұмыс кітабын таңдау|اختيار مصنف .xlsx
+工作表|Sheet|Aba|Hoja|Лист|شیٹ|Парақ|ورقة عمل
+列模板|Column preset|Modelo de colunas|Plantilla de columnas|Шаблон столбцов|کالم کا سانچہ|Баған үлгісі|قالب الأعمدة
+自定义列|Custom columns|Colunas personalizadas|Columnas personalizadas|Свои столбцы|اپنے کالم|Реттелетін бағандар|أعمدة مخصصة
+选择列|Select column|Selecionar coluna|Elegir columna|Выбрать столбец|کالم منتخب کریں|Бағанды таңдау|اختيار عمود
+不使用|Do not use|Não usar|No usar|Не использовать|استعمال نہ کریں|Қолданбау|عدم الاستخدام
+模型连接|Model connection|Conexão do modelo|Conexión del modelo|Подключение модели|ماڈل کنکشن|Модель байланысы|اتصال النموذج
+使用自己的 API Key，从网关选择开发信模型。|Use your API key and choose a model from the gateway.|Use sua chave de API e selecione um modelo no gateway.|Usa tu clave API y elige un modelo en la pasarela.|Используйте свой API-ключ и выберите модель на шлюзе.|اپنی API کلید استعمال کریں اور گیٹ وے سے ماڈل منتخب کریں۔|API кілтіңізді қолданып, шлюзден модель таңдаңыз.|استخدم مفتاح API الخاص بك واختر نموذجاً من البوابة.
+已保存 Key|Key saved|Chave salva|Clave guardada|Ключ сохранён|کلید محفوظ|Кілт сақталды|تم حفظ المفتاح
+未配置|Not configured|Não configurado|Sin configurar|Не настроено|ترتیب نہیں دی گئی|Бапталмаған|غير مهيأ
+网关|Gateway|Gateway|Pasarela|Шлюз|گیٹ وے|Шлюз|البوابة
+当前模型|Current model|Modelo atual|Modelo actual|Текущая модель|موجودہ ماڈل|Ағымдағы модель|النموذج الحالي
+推理强度|Reasoning effort|Nível de raciocínio|Nivel de razonamiento|Уровень рассуждений|استدلال کی سطح|Пайымдау деңгейі|مستوى الاستدلال
+粘贴你的网关 API Key|Paste your gateway API key|Cole a chave de API do gateway|Pega la clave API de la pasarela|Вставьте API-ключ шлюза|گیٹ وے کی API کلید پیسٹ کریں|Шлюздің API кілтін қойыңыз|ألصق مفتاح API للبوابة
+保存 Key|Save key|Salvar chave|Guardar clave|Сохранить ключ|کلید محفوظ کریں|Кілтті сақтау|حفظ المفتاح
+移除 Key|Remove key|Remover chave|Quitar clave|Удалить ключ|کلید ہٹائیں|Кілтті жою|إزالة المفتاح
+生成模型|Generation model|Modelo de geração|Modelo de generación|Модель генерации|جنریشن ماڈل|Жасау моделі|نموذج الإنشاء
+暂无模型|No models|Sem modelos|Sin modelos|Нет моделей|کوئی ماڈل نہیں|Модельдер жоқ|لا توجد نماذج
+正在读取…|Loading…|Carregando…|Cargando…|Загрузка…|لوڈ ہو رہا ہے…|Жүктелуде…|جارٍ التحميل…
+刷新模型列表|Refresh models|Atualizar modelos|Actualizar modelos|Обновить список моделей|ماڈل فہرست تازہ کریں|Модельдер тізімін жаңарту|تحديث قائمة النماذج
+保存模型|Save model|Salvar modelo|Guardar modelo|Сохранить модель|ماڈل محفوظ کریں|Модельді сақтау|حفظ النموذج
+正在测试…|Testing…|Testando…|Probando…|Проверка…|جانچ جاری ہے…|Сыналуда…|جارٍ الاختبار…
+测试连接|Test connection|Testar conexão|Probar conexión|Проверить подключение|کنکشن کی جانچ|Байланысты тексеру|اختبار الاتصال
+Chrome 扩展|Chrome extension|Extensão do Chrome|Extensión de Chrome|Расширение Chrome|Chrome ایکسٹینشن|Chrome кеңейтімі|إضافة Chrome
+需要扩展|Extension required|Extensão necessária|Se necesita la extensión|Нужно расширение|ایکسٹینشن درکار|Кеңейтім қажет|الإضافة مطلوبة
+准备 Chrome 扩展|Prepare Chrome extension|Preparar extensão do Chrome|Preparar extensión de Chrome|Подготовить расширение Chrome|Chrome ایکسٹینشن تیار کریں|Chrome кеңейтімін дайындау|إعداد إضافة Chrome
+熄屏后继续运行|Run with the screen off|Executar com a tela apagada|Ejecutar con la pantalla apagada|Работа с выключенным экраном|اسکرین بند ہونے پر چلائیں|Экран өшкенде жұмыс істеу|التشغيل عند إطفاء الشاشة
+网页查询暂停保护|Lookup pause protection|Pausa de proteção na consulta|Pausa de protección en búsquedas|Защитная пауза при поиске|تلاش میں حفاظتی وقفہ|Іздеуді қорғау кідірісі|إيقاف البحث الوقائي
+开启异常暂停|Pause on repeated errors|Pausar com erros repetidos|Pausar ante errores repetidos|Пауза при повторных ошибках|بار بار خرابی پر روکیں|Қате қайталанса кідірту|الإيقاف عند تكرار الأخطاء
+整表进度 · 已处理|Workbook progress · processed
+家|companies
+含已生成、未查到和待复核。|Includes generated, not found and needs review.
+整表已处理 |Workbook: processed 
+ 家，共 | of 
+ 家| companies
+家暂未纳入|companies deferred
+家未出新稿|companies without a new draft
+队列首项 · Excel 第|Next in queue · Excel row
+行|row
+正在查找 · Excel 第|Looking up · Excel row
+正在生成 · Excel 第|Generating · Excel row
+当前公司需要查网页。请在连接与设置中准备扩展，再到 Chrome 扩展页重新加载。|This company requires a web lookup. Prepare the extension in Connections & settings, then reload it on the Chrome extensions page.
+当前公司需要查网页。连接 Chrome 扩展后会自动继续。|This company requires a web lookup. Processing resumes once the Chrome extension connects.
+等待重新生成|awaiting regeneration
+· 试跑结束后手动启动|· start manually after the trial
+也可先处理排队项|You can run the queued items first
+当前批次处理完后继续|Continues after the current batch
+先运行排队项|Run queued items first
+运行排队项|Run queued items
+筛选上次剩余队列|Filter the previous queue
+重新从指定 Excel 行开始|Restart from an Excel row
+重新生成已有稿件|Regenerate existing drafts
+跳过已有稿件|Skip existing drafts
+下一家在 Excel 第|Next company is on Excel row
+行 ·|·
+剩余|Remaining
+起始 Excel 行|Starting Excel row
+已有稿件|Existing drafts
+跳过|Skip
+重新生成|Regenerate
+数据行范围|Data row range
+双来源公司也会纳入，需要网页查询时只查|Companies with both sources are included. Web lookups use only
+在上次未完成的|Filter the remaining
+家中筛选，其余公司保留在剩余队列。|companies; other companies stay in the queue.
+正式运行时，之前未查到或待复核的公司也会按行重试。|A full run retries companies marked not found or in need of review.
+当前公司处理完后可切换范围。|Change the scope once the current company finishes.
+同时处理的公司数；网页查询每次一家|Concurrent companies; web lookups run one at a time
+并发|Concurrency
+同时处理的公司数|Number of companies to process at once
+异常暂停 ·|Pause on errors ·
+已关闭|Off
+试跑 20 家|Trial: 20 companies
+开发信轮次|Draft rounds
+当前生成轮|Active round
+家有稿 ·|with drafts ·
+家上次失败 ·|failed last time ·
+家未出结果|with no result
+查看轮次|View round
+（当前）| (current)
+历史管理|Manage history
+下一轮的模板与规则|Template and rules for the next round
+本轮的模板与规则|Template and rules for this round
+预览 / 更换模板|Preview or change template
+写信规则|Writing rules
+全部重新生成本轮|Regenerate this round
+全部重新生成本轮失败的（|Retry all failures in this round (
+全部重新生成下一轮|Generate a new round for all companies
+正在查看|Viewing
+。生成操作仍作用于当前轮。|. Generation still applies to the active round.
+查看这一轮的模板与规则|View this round’s template and rules
+条 Excel 数据|Excel rows
+正文和标题均已保存|Subject and message saved
+导出时两列留空|Both columns are blank on export
+可重试或补充公司资料|Retry or add company information
+ · 公司稿件| · Company drafts
+重跑待复核并继续|Retry review items and continue
+重新查询失败项|Retry failed lookups
+按生成状态筛选|Filter by generation status
+已选|Selected
+重新生成选中项|Regenerate selected
+跳过选中公司|Skip selected companies
+取消跳过|Undo skip
+清空选择|Clear selection
+选择本页公司|Select companies on this page
+Excel 行|Excel row
+选择 |Select 
+条|items
+重做失败 · 保留本轮稿|Regeneration failed · draft kept
+查看 V|View V
+旧稿|old draft
+待重生成|Awaiting regeneration
+查看 |View 
+当前筛选下没有公司|No companies match these filters
+共|Total:
+每页|Per page
+每页显示公司数|Companies per page
+公司列表页码|Company list pages
+第 |Page 
+ 页|
+跳至|Jump to
+跳到页码，最多 |Jump to page, up to 
+前往|Go
+跳到最近开始搜索或生成的公司|Jump to the most recently started company
+当前没有正在搜索或生成的公司|No company is being processed now
+定位处理进度|Find active company
+项任务|jobs
+保存 Key 后即可获取模型列表。|Save a key to load available models.
+先保存模型，再测试连接。|Save a model before testing the connection.
+模型保存后从下一家开始使用；已在生成的公司会用原模型完成。|The new model applies from the next company onward. In-progress drafts keep the old model.
+使用当前 Chrome 用户里的 JCtrans 和 WCA 登录。|Sign in to JCtrans and WCA with the current Chrome profile.
+点击下方按钮准备本机扩展。|Use the button below to prepare the local extension.
+已安装：在|Already installed? Open
+找到 CHIMON 扩展卡片，点「重新加载」。|find CHIMON and select Reload.
+首次安装：开启开发者模式，选择「加载已解压的扩展程序」，只选直接包含|First install: turn on Developer mode, choose Load unpacked and select the folder containing
+的目录。|directly.
+打开 CHIMON 扩展菜单，点「连接工作台」。|Open the CHIMON extension and select Connect.
+复制扩展页地址|Copy extensions page address
+复制扩展目录|Copy extension directory
+保持工作台打开。需要网页查询时，同时保持 Chrome 和扩展连接。|Keep the app open. Leave Chrome and the extension connected for web lookups.
+有任务运行时防止电脑自动睡眠|Prevent sleep while jobs are running
+已向 Windows 请求保持唤醒。|Windows has been asked to stay awake.
+Windows 未接受防睡眠请求，工作台会自动重试。|Windows did not accept the wake request. The app will retry.
+有队列运行时自动生效。|Applies automatically while a queue is running.
+屏幕仍可按 Windows 设置熄灭。手动睡眠、休眠或关机会中断运行。|The screen can still turn off. Manually sleeping, hibernating or shutting down interrupts the job.
+同一站连续多家公司遇到网页查询错误时，可以自动暂停任务。JCtrans 和 WCA 分别计数。|Pause when consecutive lookups fail on the same site. JCtrans and WCA count separately.
+连续异常多少家后暂停|Consecutive failures before pausing
+更改后从下一条查询结果重新计数。|Counting restarts with the next lookup result.
+遇到这类错误时，有备用来源就再查一次；仍无法确认的公司标为待复核，队列继续处理。|Try a backup source if available. Unconfirmed companies are marked for review and the queue continues.
+遇到登录、验证码或站点限制仍会暂停。|Login prompts, CAPTCHAs and site limits still pause processing.
+选定要用于查询的 Excel 列。导出时写入开发信正文、标题和版本。|Select the Excel columns for lookup. Export writes the draft, subject and version.
+非洲客户表（B 列公司，N 列来源）|Africa client list (company B, source N)
+（第|(column
+列）|)
+表头所在行（选填）|Header row (optional)
+留空自动识别|Leave blank for automatic detection
+正在读取工作表预览…|Loading sheet preview…
+数据预览 · 表头在第|Preview · header at row
+检测到|Found
+行已有完整稿件|rows with complete drafts
+，已标注|, tagged
+未标注版本的稿件归入哪一轮|Assign unversioned drafts to a round
+留空使用 V|Leave blank to use V
+行号|Row
+搜索来源|Lookup source
+会员号|Member ID
+公司网站|Company website
+邮件模板 · 使用内置版本|Email template · built-in
+自营航线 · 使用内置版本|In-house routes · built-in
+切换处理范围|Change processing scope
+当前批次还有|This batch still has
+家待处理。本次启动将替换剩余队列，已保存的稿件和历史轮次会保留。|companies pending. Starting replaces the remaining queue; saved drafts and earlier rounds stay.
+确认切换并开始|Confirm and start
+确认生成范围|Confirm generation scope
+开始下一轮 · V|Start next round · V
+重跑本轮失败 · V|Retry failed companies · V
+重做整轮 · V|Regenerate entire round · V
+为全部|Generate for all
+家公司生成新一轮。较早轮次的稿件会保留。|companies in a new round. Earlier drafts are kept.
+只重跑本轮|Retry only the
+家失败公司。已成功及尚未处理的公司不会加入这次队列。|failed companies. Successful and unprocessed companies are excluded.
+重做本轮全部|Regenerate all
+家公司。新稿通过后才替换该公司的本轮稿。|companies. A draft only replaces its predecessor after it passes.
+还有未完成的队列。确认后将开启所选范围，可以先取消并处理上次剩余队列。|The previous queue is unfinished. Confirm to start the selected scope, or cancel and run the remaining queue first.
+采用|Using
+和已保存的写信规则。|and the saved writing rules.
+查看或更换模板|View or change template
+查看或编辑规则|View or edit rules
+轮次名称（选填）|Round name (optional)
+例如：圣诞跟进|E.g. holiday follow-up
+本轮补充要求（选填）|Extra instructions (optional)
+例如：简短送上节日问候，重点介绍节后空运询价|E.g. add a short holiday greeting and ask about post-holiday air freight
+沿用本轮原有模板、写信规则和补充要求。|Reuse this round’s template, rules and additional instructions.
+确认开始|Start
+模板与写信规则|Template and writing rules
+基础模板|Base template
+自定义写信规则|Custom writing rules
+本轮使用的模板与规则|Template and rules used in this round
+保存后用于下一轮；当前轮沿用开跑时的设置。|Saved settings apply to the next round. This round keeps its original settings.
+保存后用于本轮。|Saved settings apply to this round.
+本轮补充要求：|Extra instructions for this round:
+使用内置模板|Use built-in template
+选择 Word 模板|Choose Word template
+保存模板|Save template
+恢复默认规则|Restore default rules
+保存规则|Save rules
+轮次历史|Round history
+查看、导出或删除本任务的历史。当前生成轮保留。|View, export or delete this job’s history. The active round is kept.
+家失败|failed companies
+ · 当前轮| · active round
+查看稿件|View draft
+查看设置|View settings
+删除整轮|Delete round
+清空本任务历史|Clear job history
+选择导出轮次|Select round to export
+导出轮次|Draft round
+导出范围|Export scope
+导出全部项|Export all rows
+导出成功项|Export generated rows
+导出失败项（所有未生成项）|Export rows without drafts
+只保留正文和标题均已生成的客户行。|Keep only customer rows with a complete draft and subject.
+只保留所选范围内没有可用稿件的客户原始资料，包括生成失败、尚未处理或已跳过的客户。|Keep the original customer data for rows without a draft in the selected scope, including failed, unprocessed and skipped customers.
+所选轮次没有可导出的成功项。|There are no generated rows to export in the selected draft scope.
+所选轮次没有可导出的失败项。|There are no rows without drafts to export in the selected draft scope.
+每家公司的最新可用稿（可能来自不同轮）|Latest available draft for each company (may span rounds)
+只写入 V|Export drafts from V
+的稿件。本轮没稿的公司留空。|only. Companies without drafts are left blank.
+选择保存位置|Choose save location
+公司与开发信详情|Company and outreach details
+公司资料|Company information
+第|Row
+条记录|records
+查看这家公司的稿件|View this company’s drafts
+这一轮上次失败。|The last attempt in this round failed.
+这一轮没有保存这家公司的稿件。|This company has no saved draft in this round.
+删除这一版|Delete this version
+清空这家公司的历史稿|Clear this company’s history
+公司详情网址|Company profile URL
+所在地|Location
+国家或地区|Country or region
+公司简介|Company profile
+服务范围|Services
+保存公司资料|Save company information
+公司详情|Company details
+复制详情网址|Copy profile URL
+开发信标题|Outreach subject
+开发信正文|Outreach message
+复制标题|Copy subject
+复制正文|Copy message
+已排队重新生成|Queued for regeneration
+加入重生成队列|Queue for regeneration
+重新生成这家公司|Regenerate this company
+重新排队|Queue again
+补录公司资料|Add company information
+确认删除历史|Confirm history deletion
+删除历史|Delete history
+删除后无法恢复；当前轮、原始 Excel、公司资料和写信设置保留。|Deletion cannot be undone. The active round, original Excel file, company data and writing settings are kept.
+必写公司介绍|Require company introduction
+发件人|Sender
+公司名|Company name
+分支城市（用逗号分隔）|Branch cities (separate with commas)
+介绍说明|Introduction guidance
+必写自营航司与航线|Require in-house airlines and routes
+航线偏好|Route preferences
+例如：有多个选择时优先介绍中国起飞的路线|E.g. prefer routes departing China when multiple options exist
+航司和路由须来自任务的自营航线文件。|Airlines and routes must come from the job’s in-house routes file.
+标题和正文都直接用已确认的机场三字代码，例如 via ADD；不要写 via Addis Ababa (ADD)。|Use confirmed three-letter airport codes in both subject and message, such as via ADD.
+必写合作客户|Require partner references
+客户名（用逗号分隔）|Customer names (separate with commas)
+必写官网|Require website
+网址|Website
+必写询价邀请|Require an invitation to request a quote
+要询问的英文信息（用逗号分隔）|Details to request in English (comma-separated)
+询价话术说明|Quote request instructions
+结尾署名|Signature
+自定义署名（留空则不加署名）|Custom signature (blank for none)
+例如：Best regards,↵Zeya|E.g. Best regards,↵Zeya
+HTML 邮件模板|HTML email template|Modelo de e-mail HTML|Plantilla de correo HTML|Шаблон письма HTML|HTML ای میل ٹیمپلیٹ|HTML хат үлгісі|قالب بريد HTML
+用卡片和链接按钮排版开发信。需要填写表单或其他互动时，按钮可链接到网页。|Use cards and linked buttons to format your draft. Link to a web page for forms or other interactions.
+版式|Layout
+品牌抬头|Brand header
+邮件摘要（选填）|Email preview text (optional)
+内容卡片|Content card
+卡片标题|Card title
+卡片内容|Card text
+添加内容卡片|Add content card
+移除卡片|Remove card
+按钮文字|Button text
+按钮链接|Button link
+辅助链接文字|Secondary link text
+辅助链接|Secondary link
+添加链接时，请同时填写文字和有效的 HTTPS 地址。|Add both link text and a valid HTTPS address.
+邮件预览|Email preview
+复制富文本|Copy formatted email
+另存 HTML|Save as HTML
+复古信笺|Vintage letter
+品牌简报|Brand briefing
+航线卡片|Route cards
+已复制 HTML，可粘贴到邮件正文。|HTML copied. Paste it into your email body.
+无法复制富文本，可改用另存 HTML。|Could not copy formatted email. Save it as HTML instead.
+HTML 已保存。|HTML saved.
+保存为常用模板|Save reusable template
+HTML 模板已保存到本机。|HTML template saved on this device.
+无法保存 HTML 模板。|Could not save the HTML template.

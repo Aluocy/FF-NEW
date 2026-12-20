@@ -1,0 +1,10 @@
+{
+  "miniprogramRoot": "./",
+  "compileType": "miniprogram",
+  "appid": "touristappid",
+  "projectname": "chimon-mobile-test",
+  "setting": {
+    "es6": true,
+    "urlCheck": true
+  }
+}
