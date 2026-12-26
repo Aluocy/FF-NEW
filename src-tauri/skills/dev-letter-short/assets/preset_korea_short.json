@@ -1,0 +1,131 @@
+{
+  "base_dir": "",
+  "country_cn": "韩国",
+  "prefix": "韩国(短)直客开发",
+  "out_dir": "韩国(短)直客自动化",
+  "doc_folder": "开发-韩国(短)直客",
+  "xlsx_name": "韩国(短)直客开发标题.xlsx",
+  "sheet_title": "韩国(短)直客开发标题",
+  "style_doc": "C:/Users/2/.workbuddy/skills/dev-letter-short/assets/style_base.docx",
+  "validation": {
+    "required": [
+      "\\bICN\\b",
+      "\\bWE\\b",
+      "D2",
+      "D3",
+      "D5",
+      "D6",
+      "www\\.chimon\\.com\\.cn",
+      "JC ID: 158928",
+      "Here's Zeya from CHIMON \\(www\\.chimon\\.com\\.cn\\)",
+      "\\bquotation\\b",
+      "JC ID: 158928"
+    ],
+    "banned": [
+      "Best regards",
+      "founded in 2011",
+      "SINOPEC",
+      "\\b24/7\\b",
+      "\\[country",
+      "\\[airline",
+      "\\bguaranteed\\b",
+      "\\bdirect flight\\b",
+      "see www\\.chimon\\.com\\.cn",
+      "Website: www",
+      "Learn more at www",
+      "Details at www",
+      "Details: www",
+      "Routing details at www",
+      "Full details at www",
+      "Full routing at www",
+      "Visit www",
+      "More at www"
+    ],
+    "min_paragraphs": 2,
+    "short": {
+      "min_words": 30,
+      "max_words": 100,
+      "max_paragraphs": 2
+    },
+    "diversity": {
+      "enabled": true,
+      "max_similarity": 0.85,
+      "max_shared_ratio": 0.35,
+      "min_unique_paragraphs": 1,
+      "shared_threshold": 0.8
+    }
+  },
+  "letters": [
+    {
+      "title": "WE to ICN - the D2, D3, D5 and D6 pattern",
+      "paragraphs": [
+        "Dear {{name}},",
+        "WE flies into ICN on D2, D3, D5 and D6 each week. If your Korea cargo needs another option, this rotation is worth a look. JC ID: 158928. For the routing details, please share some cargo with me and I'll give you a quotation for reference. Here's Zeya from CHIMON (www.chimon.com.cn)."
+      ]
+    },
+    {
+      "title": "Four weekly ICN departures on WE - a clear alternative",
+      "paragraphs": [
+        "Dear {{name}},",
+        "Four ICN departures a week, on D2 / D3 / D5 / D6, all on WE. We can set your next shipment against that schedule and confirm the fit. JC ID: 158928. If you share your cargo details, I'll work out the routing and send a quotation for your reference. Here's Zeya from CHIMON (www.chimon.com.cn)."
+      ]
+    },
+    {
+      "title": "WE into ICN - a second carrier for your Korea lane",
+      "paragraphs": [
+        "Dear {{name}},",
+        "Need a second carrier into ICN? WE runs D2, D3, D5 and D6. That gives your Korea bookings four fixed days weekly, not a vague promise of space. JC ID: 158928. Send me the cargo information and I'll reply with routing options and a quotation for reference. Here's Zeya from CHIMON (www.chimon.com.cn)."
+      ]
+    },
+    {
+      "title": "ICN on D2, D3, D5 and D6 - the WE schedule spelled out",
+      "paragraphs": [
+        "Dear {{name}},",
+        "Your ICN cargo can move on WE's four-day rotation. The flights fall on D2, D3, D5 and D6, which keeps routine Korea volumes simple to place. JC ID: 158928. For exact routing details and a reference quotation, just let me know what cargo you have. Here's Zeya from CHIMON (www.chimon.com.cn)."
+      ]
+    },
+    {
+      "title": "WE-ICN - the rotation your rate card can use",
+      "paragraphs": [
+        "Dear {{name}},",
+        "WE covers ICN on D2, D3, D5 and D6. When your shipping plan needs a predictable weekly slot, match it to that schedule and tell us the volume. JC ID: 158928. Share a few cargo details with me and I'll come back with the routing and a quotation for reference. Here's Zeya from CHIMON (www.chimon.com.cn)."
+      ]
+    },
+    {
+      "title": "Planning ICN cargo around WE's four-day week",
+      "paragraphs": [
+        "Dear {{name}},",
+        "Tuesday, Wednesday, Friday, Saturday: D2, D3, D5 and D6 are the ICN departure days on WE. Four chances a week to line up your Korea cargo. JC ID: 158928. For routing details, pass me your cargo information and I'll prepare a quotation for your reference. Here's Zeya from CHIMON (www.chimon.com.cn)."
+      ]
+    },
+    {
+      "title": "WE and ICN - one lane, four fixed departure days",
+      "paragraphs": [
+        "Dear {{name}},",
+        "We can quote your ICN cargo on WE. Departures land on D2, D3, D5 and D6, one clear weekly pattern you can build against. JC ID: 158928. Let me have your cargo details and I'll return the routing together with a quotation for reference. Here's Zeya from CHIMON (www.chimon.com.cn)."
+      ]
+    },
+    {
+      "title": "A forwarder's note on WE service into ICN",
+      "paragraphs": [
+        "Dear {{name}},",
+        "ICN on WE means four departures: D2, D3, D5 and D6. If your Korea volumes are steady, that rotation is easy to plan around and simple to quote. JC ID: 158928. To get routing details and a reference quotation, simply share the cargo with me. Here's Zeya from CHIMON (www.chimon.com.cn)."
+      ]
+    },
+    {
+      "title": "ICN capacity on WE - D2, D3, D5 and D6",
+      "paragraphs": [
+        "Dear {{name}},",
+        "A second option for ICN is WE, with flights on D2, D3, D5 and D6. Use the four weekly days to balance your Korea bookings across the week. JC ID: 158928. Give me the cargo details and I'll confirm the routing and give you a quotation for reference. Here's Zeya from CHIMON (www.chimon.com.cn)."
+      ]
+    },
+    {
+      "title": "WE-ICN - the four departures worth quoting",
+      "paragraphs": [
+        "Dear {{name}},",
+        "WE's ICN schedule reads D2, D3, D5 and D6. Four weekly departures give your cargo a clear place in the plan, week after week. JC ID: 158928. For routing details, share your cargo with me and I'll send back a quotation as a reference. Here's Zeya from CHIMON (www.chimon.com.cn)."
+      ]
+    }
+  ],
+  "_comment": "pass --base-dir to choose the output root"
+}

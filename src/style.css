@@ -33,18 +33,25 @@
 .model-selection .actions>div{flex-wrap:wrap}
 .model-help{margin-top:7px;color:var(--muted);font-size:calc(12px * var(--ui-type-scale,1));line-height:1.5}
 
-/* Keep system settings reachable when the recent workbooks fill the sidebar. */
-.sidebar > :is(.brand,.side-work,.side-system,.side-foot){flex-shrink:0}
-.side-recent{display:flex;flex-direction:column;min-height:0;margin-top:22px}
+/* Keep a usable task list even when the sidebar is too short for all sections. */
+.sidebar{overflow-y:auto;scrollbar-width:thin}
+.sidebar > :is(.brand,.side-work,.side-recent,.side-system,.side-foot){flex-shrink:0}
+.side-recent{display:flex;flex-direction:column;min-width:0;margin-top:14px}
 .side-recent .recent-label{flex-shrink:0}
-.side-jobs{display:grid;gap:2px;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;padding-bottom:2px}
-.side-jobs .job-nav{min-width:0}
+.side-jobs{display:grid;gap:2px;max-height:clamp(90px,30vh,250px);overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;padding-bottom:2px}
+.side-jobs .job-nav{width:100%;min-width:0}
 .side-jobs .job-nav:focus-visible{outline-offset:-2px}
 .side-system{margin-top:17px;padding-top:12px;border-top:1px solid #342c38}
 @media(max-width:650px){
  .sidebar{flex-wrap:wrap}
  .sidebar .brand{margin-right:auto}
- .side-work{display:flex;align-items:center;gap:5px}
- .side-recent{display:none}
+ .side-work{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0;max-width:100%}
+ .sidebar .side-recent{display:none}
+ .sidebar.sidebar--outreach .side-recent{display:flex;flex:0 0 100%;margin-block:5px}
+ .sidebar.sidebar--outreach .side-recent :is(.recent-label,.job-nav){display:flex}
+ .sidebar.sidebar--outreach .side-recent .side-empty{display:block}
+ .side-recent .side-jobs{max-height:105px}
  .side-system{margin:0;padding:0 0 0 5px;border-top:0;border-left:1px solid #342c38}
 }
+
+.settings-group,.settings-model-item{border:1px solid var(--ui-edge,#403746);background:var(--ui-well,#211c27);border-radius:9px;margin-block:8px;min-width:0}.settings-disclosure{display:flex;align-items:center;gap:9px;width:100%;border:0;color:inherit;background:transparent;padding:12px 14px;text-align:start;font:inherit;font-weight:650;cursor:pointer}.settings-disclosure .settings-caret{display:inline-block;font-size:18px;line-height:1}.settings-disclosure[aria-expanded=true] .settings-caret{transform:rotate(90deg)}summary.settings-disclosure{display:list-item;list-style-position:inside}.settings-group>.settings-card,.settings-model-item>.settings-card{margin:0;border:none;border-radius:inherit}.settings-sublist{padding:0 10px 9px}.settings-model-item{background:var(--ui-panel,#261e2b)}

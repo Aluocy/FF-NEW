@@ -74,14 +74,28 @@ fn native_host_executable(data: &Path) -> Result<PathBuf> {
     prepare_dev_host(data, &std::fs::read(current).map_err(err)?)
 }
 
-pub fn install(app: &tauri::AppHandle) -> Result<String> {
+pub fn firefox_id(channel:Channel)->&'static str {
+    match channel {Channel::Production=>"outreach@chimon.local",Channel::Test=>"outreach-test@chimon.local"}
+}
+
+pub fn install(app: &tauri::AppHandle, browser:&str) -> Result<String> {
     let _ = app.path().app_data_dir().map_err(err)?;
     let h = home()?;
-    let path = h.join("chrome-host.json");
+    let registry=match browser {
+        "chrome" => r"Google\Chrome",
+        "edge" => r"Microsoft\Edge",
+        "brave" => r"BraveSoftware\Brave-Browser",
+        "vivaldi" => "Vivaldi",
+        "firefox" => "Mozilla",
+        _ => return Err("未知浏览器".into()),
+    };
+    let firefox=browser=="firefox";
+    let path = h.join(if firefox {"firefox-host.json"} else {"chrome-host.json"});
     let exe = native_host_executable(&h)?;
     let channel = Channel::current();
     let host_name = channel.native_host();
-    let host = json!({"name":host_name,"description":"Chimon Outreach Browser Bridge","path":exe,"type":"stdio","allowed_origins":[origin(channel)]});
+    let mut host = json!({"name":host_name,"description":"Chimon Outreach Browser Bridge","path":exe,"type":"stdio"});
+    if firefox {host["allowed_extensions"]=json!([firefox_id(channel)]);}else{host["allowed_origins"]=json!([origin(channel)]);}
     write_if_changed(&path, &serde_json::to_vec_pretty(&host).map_err(err)?)?;
     #[cfg(windows)]
     use std::os::windows::process::CommandExt;
@@ -91,7 +105,7 @@ pub fn install(app: &tauri::AppHandle) -> Result<String> {
     let result = cmd
         .arg("add")
         .arg(format!(
-            r"HKCU\Software\Google\Chrome\NativeMessagingHosts\{host_name}"
+            r"HKCU\Software\{registry}\NativeMessagingHosts\{host_name}"
         ))
         .args(["/ve", "/t", "REG_SZ", "/d"])
         .arg(path)
@@ -99,19 +113,28 @@ pub fn install(app: &tauri::AppHandle) -> Result<String> {
         .output()
         .map_err(err)?;
     if !result.status.success() {
-        return Err("Chrome 本地连接注册失败，请检查当前用户的安装权限".into());
+        return Err("浏览器本地连接注册失败，请检查当前用户的安装权限".into());
     }
-    let folder = h.join("chrome-extension");
+    let folder = h.join(if firefox {"firefox-extension"} else {"chrome-extension"});
     std::fs::create_dir_all(&folder).map_err(err)?;
     for (name, contents) in FILES {
-        write_if_changed(&folder.join(name), contents.as_bytes())?;
+        if firefox&&name.ends_with(".js") {
+            let compatible=contents.replace("chrome.runtime.lastError?.message","connection.error?.message || browser.runtime.lastError?.message").replace("chrome.","browser.");
+            write_if_changed(&folder.join(name),compatible.as_bytes())?;
+        } else {write_if_changed(&folder.join(name),contents.as_bytes())?;}
     }
     let browser_config = format!("export const nativeHost = '{host_name}';\n");
     write_if_changed(&folder.join("native-host.js"), browser_config.as_bytes())?;
-    write_if_changed(
-        &folder.join("manifest.json"),
-        extension_manifest(channel)?.as_bytes(),
-    )?;
+    let mut manifest=extension_manifest(channel)?;
+    if firefox {
+        let mut json:Value=serde_json::from_str(&manifest).map_err(err)?;
+        let obj=json.as_object_mut().ok_or("浏览器扩展配置无效")?;
+        obj.remove("key");
+        obj.insert("background".into(),json!({"scripts":["worker.js"],"type":"module"}));
+        obj.insert("browser_specific_settings".into(),json!({"gecko":{"id":firefox_id(channel),"strict_min_version":"128.0"}}));
+        manifest=serde_json::to_string_pretty(&json).map_err(err)?;
+    }
+    write_if_changed(&folder.join("manifest.json"),manifest.as_bytes())?;
     Ok(folder.to_string_lossy().into_owned())
 }
 pub(crate) fn message(v: Value) -> Result<Value> {

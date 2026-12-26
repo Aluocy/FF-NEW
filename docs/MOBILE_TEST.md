@@ -1,5 +1,7 @@
 # CHIMON 移动端测试
 
+**安卓离线询盘报价版**是独立应用，工程为 `mobile/android-offline`，可在飞行模式下使用，也不读取本页的电脑测试数据。两端出包、测试 APK、覆盖更新和保留台账的流程见[打包手册](BUILD_WORKBENCH.md)。
+
 以下入口都连接到 %LOCALAPPDATA%\ChimonOutreachTest 下的测试数据。Windows 日用版保留自己的数据。每日工作的便签可以在不同客户端读写；询盘仍使用测试工作台的询盘账号及角色权限。
 
 ## 电脑上预览
@@ -26,7 +28,7 @@ node mobile/server.mjs
 | 端 | 进入方式 | 当前测试范围 |
 | --- | --- | --- |
 | 手机网页 | 手机浏览器打开 HTTPS 地址的 `/mobile`，输入访问码。可用浏览器的「添加到主屏幕」；这会添加网页入口。 | 每日便签、询盘工作台、查开发信工作簿和稿件。 |
-| Android App | 用 Android Studio 导入 `D:\FF\email-test\mobile\android`，配置项目所需的 JDK 17、Android SDK 35 和 Gradle，执行 `gradle assembleDebug "-PchimonUrl=https://你的测试域名/mobile"`，安装生成的调试 APK。 | WebView 使用同一套手机网页和测试数据。当前目录是工程源码。 |
+| Android 联机测试工具 | 旧工程 `D:\FF\email-test\mobile\android` 可另行构建，用 WebView 访问本页的 HTTPS 测试服务。 | 它独立于正式的安卓离线询盘 APK。 |
 | iPhone App | 在 Mac 上用 Xcode 创建 SwiftUI App，用 `D:\FF\email-test\mobile\ios\ChimonMobileTest.swift` 替换默认入口，填测试 HTTPS 地址，选择自己的签名团队后运行到测试设备。 | WKWebView 使用同一套手机网页和测试数据。当前仅有入口源码。 |
 | 微信小程序 | 用微信开发者工具导入 `D:\FF\email-test\mobile\wechat`，换成实际 AppID；在小程序后台把测试 HTTPS 域名配置为 request 合法域名，点击「预览」后用有权限的微信扫码，填测试域名和访问码。 | 分日期和公司/家记录便签，编辑、删除、完成、置顶和移入选中日期；询盘基础编辑与审核、开发信进度和当前稿件查看。 |
 

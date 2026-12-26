@@ -2,20 +2,32 @@
 import { useLocale } from './i18n';
 const { t, locale } = useLocale();
 import {computed,nextTick,onMounted,onUnmounted,ref,watch} from 'vue';
+import {desktopCloseError,desktopClosing} from './desktopClose';
 import {invoke} from '@tauri-apps/api/core';
+import {getVersion} from '@tauri-apps/api/app';
 import WritingRulesEditor from './WritingRules.vue';
+import WorkspaceTypography from './WorkspaceTypography.vue';
+import planeLogo from '../src-tauri/icons/plane.svg';
+import lightPlaneLogo from './plane-light.svg';
+import OutreachMark from './OutreachMark.vue';
+import BackdropGlobe from './BackdropGlobe.vue';
+import LanguageSwitcher from './i18n/LanguageSwitcher.vue';
+import ThemeToggle from './ThemeToggle.vue';
+import DesktopDataSettings from './DesktopDataSettings.vue';
+import HtmlMailDesk from './HtmlMailDesk.vue';
 import QuoteDesk from './quote/QuoteDesk.vue';
 import DailyDesk from './daily/DailyDesk.vue';
 import JcLocalDesk from './JcLocalDesk.vue';
-import WorkspaceTypography from './WorkspaceTypography.vue';
-import planeLogo from '../src-tauri/icons/plane.svg';
-import OutreachMark from './OutreachMark.vue';
-import LanguageSwitcher from './i18n/LanguageSwitcher.vue';
-import ThemeToggle from './ThemeToggle.vue';
-import HtmlMailDesk from './HtmlMailDesk.vue';
+import SkillTables from './SkillTables.vue';
+import SkillContent from './SkillContent.vue';
+import MailCleanupDesk from './MailCleanupDesk.vue';
+import CreativeDesk from './CreativeDesk.vue';
+import CreativeModelSettings from './CreativeModelSettings.vue';
+import { Film, ImagePlus } from 'lucide-vue-next';
+import './skills.css';
 import {roundLabel,type DraftVersion,type RoundOverview,type WritingRules,type MailTemplate,type WritingSetup} from './writing';
 import {open,save} from '@tauri-apps/plugin-dialog';
-import {Archive,ArrowDownToLine,ArrowLeft,ArrowRight,ArrowUpRight,BookOpen,Check,ChevronDown,ChevronLeft,ChevronRight,Chrome,CircleAlert,FileSpreadsheet,FolderOpen,Inbox,KeyRound,Layers3,LocateFixed,Mail,MonitorOff,Pause,Play,Plus,RotateCcw,Search,Settings2,Sparkles,Square,Type,X} from 'lucide-vue-next';
+import {Archive,ArrowDownToLine,ArrowLeft,ArrowRight,ArrowUpRight,BookOpen,Check,ChevronDown,ChevronLeft,ChevronRight,Chrome,CircleAlert,FileSpreadsheet,FolderOpen,Globe,Inbox,Layers3,LocateFixed,Mail,MonitorOff,Pause,Play,Plus,RotateCcw,Search,Settings2,Sparkles,Square,Type,X} from 'lucide-vue-next';
 
 type Job={id:number;name:string;sheet:string;status:string;total:number;rows:number;done:number;missing:number;review:number;working:number;created:number;nextRow:number;runNote:string;startRow:number;runMode:string;runSource:RunSource;runRegenerate:boolean;runDeferred:number;runTotal:number;runDone:number;runFailures:number;firstDataRow:number;lastDataRow:number;needsBrowser:boolean;regenQueued:number;searching:number;generating:number;searchingRow:number|null;generatingRows:string|null;skipped:number};
 type Profile={source:string;url:string;name:string;country:string;description:string;services:string;notice?:string};
@@ -26,26 +38,27 @@ type SheetPreview={draftRows:number;unversionedDraftRows:number;draftRounds:numb
 type LookupProtection={enabled:boolean;threshold:number};
 type Pref={testVersion:boolean;keySaved:boolean;baseUrl:string;model:string;reasoning:string;bridgeStatus:'connected'|'reload'|'disconnected';bridgeVersion:string;concurrency:number;lookupProtection:LookupProtection;backgroundRunEnabled:boolean;keepAwakeStatus:'idle'|'requested'|'failed'};
 const desktop='__TAURI_INTERNALS__' in window;
+const appVersion=ref('');
+const globe=ref<InstanceType<typeof BackdropGlobe>|null>(null);
 const quoteOpened=ref(false),dailyOpened=ref(false);
-const page=ref<'work'|'settings'|'quote'|'daily'|'typography'|'jc'>('work'), list=ref<Job[]>([]), activeId=ref<number|null>(null), detail=ref<Detail|null>(null), pref=ref<Pref>({testVersion:false,keySaved:false,baseUrl:'https://api.liu-dada.com/v1',model:'',reasoning:'xhigh',bridgeStatus:'disconnected',bridgeVersion:'',concurrency:1,lookupProtection:{enabled:true,threshold:3},backgroundRunEnabled:false,keepAwakeStatus:'idle'});
-const jcOpened=ref(false);
-const pageLabels={work:'开发信工作台',settings:'连接与设置',quote:'询盘与报价',daily:'便签',typography:'字体与样式',jc:'JC客户爬取'};
-watch(page,p=>{if(p==='quote')quoteOpened.value=true;if(p==='daily')dailyOpened.value=true;if(p==='jc')jcOpened.value=true;});
+const page=ref<'work'|'market'|'contacts'|'whatsapp'|'settings'|'quote'|'daily'|'typography'|'jc'|'storage'|'mailCleanup'|'creative'|'imageStudio'>('work'), list=ref<Job[]>([]), activeId=ref<number|null>(null), detail=ref<Detail|null>(null), pref=ref<Pref>({testVersion:false,keySaved:false,baseUrl:'https://api.liu-dada.com/v1',model:'',reasoning:'xhigh',bridgeStatus:'disconnected',bridgeVersion:'',concurrency:1,lookupProtection:{enabled:true,threshold:3},backgroundRunEnabled:false,keepAwakeStatus:'idle'});
+const jcOpened=ref(false),mailCleanupOpened=ref(false);
+const storageRevision=ref(0);
+const openSettingsGroup=ref('');
+function goCreativeSettings(){ page.value='settings';openSettingsGroup.value='models'; void nextTick(()=>document.getElementById('creative-model-heading')?.scrollIntoView({block:'center'})); }
+watch(page,(next,previous)=>{if(next!=='settings'&&previous==='settings'){openSettingsGroup.value='';}});
+function toggleSettings(group:string){openSettingsGroup.value=openSettingsGroup.value===group?'':group;}
+const pageLabels={work:'开发信工作台',market:'市场批量模板',contacts:'客户资料',whatsapp:'WhatsApp 工具',settings:'连接与设置',quote:'询盘与报价',daily:'便签',typography:'字体与样式',jc:'JC客户爬取',storage:'数据保存位置',mailCleanup:'清理邮箱',creative:'视频工作台',imageStudio:'生图工作台'};
+const skillsOpened=ref({market:false,contacts:false,whatsapp:false});
+const whatsappTab=ref<'number'|'ice'>('number'), iceOpened=ref(false);
+watch(page,p=>{if(p==='market'||p==='contacts'||p==='whatsapp')skillsOpened.value[p]=true;});
+watch(whatsappTab,p=>{if(p==='ice')iceOpened.value=true;});
+watch(page,p=>{if(p==='quote')quoteOpened.value=true;if(p==='daily')dailyOpened.value=true;if(p==='jc')jcOpened.value=true;if(p==='mailCleanup')mailCleanupOpened.value=true;});
 const lookupProtectionOpen=ref(false), lookupProtectionEnabled=ref(true), lookupProtectionThreshold=ref<number|string>(3);
 const lookupProtectionDialog=ref<HTMLFormElement|null>(null), lookupProtectionButton=ref<HTMLButtonElement|null>(null);
 let lookupBackdropPointer:number|null=null, lookupBackdropClick=false;
 const preview=ref<Company|null>(null), manual=ref<Profile|null>(null), importOpen=ref(false), infile=ref(''), template=ref(''), routes=ref(''), sheets=ref<string[]>([]), sheet=ref('');
-const error=ref(''), ok=ref(''), busy=ref(''), filter=ref(''), search=ref(''), offset=ref(0), key=ref(''), folder=ref('');
-const modelCatalog=ref<string[]>([]), modelCatalogLoading=ref(false), modelCatalogError=ref('');
-const modelOverride=ref<string|null>(null);
-const modelChoice=computed({get:()=>modelOverride.value??pref.value.model,set:(value:string)=>{modelOverride.value=value;}});
-const modelDirty=computed(()=>modelChoice.value!==pref.value.model);
-const modelChoices=computed(()=>[...new Set([pref.value.model,...modelCatalog.value])].filter(Boolean));
-let modelCatalogRequest=0;
-watch([page,()=>pref.value.keySaved],([view,keySaved])=>{
-  if(!keySaved)resetModelCatalog();
-  else if(view==='settings'&&!modelCatalog.value.length&&!modelCatalogLoading.value)void loadModels();
-});
+const error=ref(''), ok=ref(''), busy=ref(''), filter=ref(''), search=ref(''), offset=ref(0), folder=ref('');
 const africa=():Mapping=>({company:2,source:14,member:3,website:12,headerRow:null});
 const mapping=ref<Mapping>(africa()), preset=ref<'africa'|'custom'>('africa'), sheetPreview=ref<SheetPreview|null>(null), loadingPreview=ref(false), previewError=ref('');
 const pageSize=ref(25), jumpInput=ref(''), selected=ref(new Set<number>());
@@ -85,7 +98,7 @@ const regenerateExisting = ref(false);
 const runSource = ref<RunSource>('all');
 const confirmScope = ref<ScopeRequest | null>(null);
 const availableColumns = ref<SheetPreview['columns']>([]);
-const current=computed(()=>detail.value?.job??null);
+const current=computed(()=>detail.value?.job.id===activeId.value?detail.value.job:null);
 const handled=computed(()=>current.value?current.value.done+current.value.missing+current.value.review+current.value.skipped:0);
 const progress=computed(()=>current.value?.total?handled.value*100/current.value.total:0);
 const percent=computed(()=>progress.value===0||progress.value===100?progress.value+'%':(progress.value<1?'<1%':Math.min(99.9,Math.floor(progress.value*10)/10)+'%'));
@@ -186,23 +199,52 @@ const nameOnly=(v:string)=>v.split(/[\\/]/).pop()||v;
 const jobLabels:Record<string,string>={ready:'待开始',running:'处理中',paused:'已暂停',stopped:'已结束',review:'待复核',done:'已完成'};
 const stateLabels:Record<string,string>={pending:'待查找',searching:'搜索中',ready:'待生成',generating:'生成中',done:'已生成',missing:'未查到',review:'待复核'};
 const tabs=[['','全部公司'],['open','待处理'],['done','已生成'],['missing','未查到'],['review','待复核'],['skipped','已跳过']];
-let timer: ReturnType<typeof setInterval> | undefined, request = 0, refreshesInFlight = 0;
-async function refresh(){
+const jobsLoaded=ref(!desktop), jobsError=ref('');
+let timer: ReturnType<typeof setInterval> | undefined, request = 0, jobsRequest = 0;
+let refreshesInFlight = 0, jobReads = 0, settingsRead = false;
+function openWork(){page.value='work';if(!jobReads)void refreshJobs();}
+async function refreshJobs(){
+  if(!desktop)return;
+  const seq=++jobsRequest;
+  jobReads++;
+  let timeout:ReturnType<typeof setTimeout>|undefined;
+  try{
+    const jobs=await Promise.race([invoke<Job[]>('jobs'),new Promise<never>((_,reject)=>{timeout=setTimeout(()=>reject(Error(t('最近任务读取超时'))),8000)})]);
+    if(seq!==jobsRequest)return;
+    if(!Array.isArray(jobs))throw Error(t('最近任务读取失败'));
+    list.value=jobs;
+    jobsLoaded.value=true;
+    jobsError.value='';
+    if(activeId.value===null&&jobs.length)activeId.value=jobs[0].id;
+  }catch(e){if(seq===jobsRequest)jobsError.value=String(e);}
+  finally{clearTimeout(timeout);jobReads--;}
+}
+async function refreshSettings(){
+  if(!desktop||settingsRead)return;
+  settingsRead=true;
+  try{pref.value=await invoke<Pref>('settings');}
+  catch(e){if(page.value==='settings'&&!error.value)error.value=String(e);}
+  finally{settingsRead=false;}
+}
+async function refreshDetail(){
   if(!desktop)return;
   const seq=++request, id=activeId.value, company=preview.value?.id;
   refreshesInFlight++;
   try{
-    const [j,p,d,c]=await Promise.all([invoke<Job[]>('jobs'),invoke<Pref>('settings'),id===null?null:invoke<Detail>('job_detail',{id,offset:offset.value,filter:filter.value,search:search.value,pageSize:pageSize.value,round:viewing.value}),id!==null&&company!==undefined?invoke<Company>('company_detail',{id,company}):null]);
+    const d=id===null?null:await invoke<Detail>('job_detail',{id,offset:offset.value,filter:filter.value,search:search.value,pageSize:pageSize.value,round:viewing.value});
     if(seq!==request||activeId.value!==id)return;
-    list.value=j;pref.value=p;detail.value=d;
+    detail.value=d;
     if(d&&d.offset!==offset.value)offset.value=d.offset;
-    if(id===null&&j.length)activeId.value=j[0].id;
-    if(c&&preview.value?.id===company&&!historical.value)preview.value=c;
-    if(id!==null&&company!==undefined)void loadVersions(id,company);
+    if(id!==null&&company!==undefined){
+      const c=await invoke<Company>('company_detail',{id,company});
+      if(seq!==request||activeId.value!==id||preview.value?.id!==company)return;
+      if(c&&!historical.value)preview.value=c;
+      void loadVersions(id,company);
+    }
   }catch(e){if(seq===request&&!error.value)error.value=String(e);}
   finally { refreshesInFlight--; }
 }
-async function act(n:string,f:()=>Promise<void>){if(busy.value)return;busy.value=n;error.value='';ok.value='';try{if(!desktop)throw new Error('请在 Windows 桌面程序内操作。');await f();await refresh();}catch(e){error.value=String(e);}finally{busy.value='';}}
+async function act(n:string,f:()=>Promise<void>){if(busy.value)return;busy.value=n;error.value='';ok.value='';try{if(!desktop)throw new Error('请在 Windows 桌面程序内操作。');await f();void refreshSettings();await Promise.all([refreshJobs(),refreshDetail()]);}catch(e){error.value=String(e);}finally{busy.value='';}}
 function switchJob(id:number){selected.value.clear();jumpInput.value='';confirmBatch.value=null;confirmScope.value=null;viewing.value=null;management.value=false;setupModal.value=null;exportModal.value=false;deleteTarget.value=null;preview.value=null;manual.value=null;offset.value=0;activeId.value=id;filter.value='';search.value='';page.value='work';}
 function choosePreset(){mapping.value=preset.value==='africa'?africa():{company:0,source:0,member:null,website:null,headerRow:null};}
 watch([infile,sheet,mapping,importOpen],([path,tab,cols,opened],_,onCleanup)=>{
@@ -234,11 +276,16 @@ watch([pageCompanies, locatedCompany], ([companies, id]) => {
   document.getElementById('company-row-' + id)?.scrollIntoView({block: 'center'});
   revealLocatedCompany = false;
 }, {flush: 'post'});
-watch([activeId,offset,filter,search,pageSize,viewing],()=>void refresh());
+watch([activeId,offset,filter,search,pageSize,viewing],()=>void refreshDetail());
+watch(page,value=>{if(value==='settings')void refreshSettings();});
 onMounted(() => {
-  void refresh();
+  if(desktop)void getVersion().then(version=>{appVersion.value=version;}).catch(()=>{});
+  void refreshJobs();
+  void refreshSettings();
   timer = setInterval(() => {
-    if (!refreshesInFlight) void refresh();
+    if (!jobReads) void refreshJobs();
+    void refreshSettings();
+    if (activeId.value!==null&&!refreshesInFlight) void refreshDetail();
   }, 1800);
 });
 onUnmounted(() => clearInterval(timer));
@@ -423,82 +470,41 @@ function download(){const j=current.value;if(!j)return;const round=exportSelecti
 function retry(c:Company){if(current.value)void act('retry',async()=>{await invoke('retry_item',{id:current.value?.id,company:c.id});ok.value='已放回待处理队列';});}
 function beginManual(c:Company){manual.value=c.profile?{...c.profile}:{source:c.sources.split(',')[0],url:'',name:c.name,country:'',description:'',services:''};}
 function submitManual(c:Company){if(!manual.value||!current.value)return;void act('manual',async()=>{await invoke('save_profile',{id:current.value?.id,company:c.id,profile:manual.value});manual.value=null;ok.value='资料已保存，启动任务后生成开发信。';});}
-function resetModelCatalog(){
-  modelCatalogRequest++;
-  modelCatalog.value=[];
-  modelCatalogLoading.value=false;
-  modelCatalogError.value='';
-  modelOverride.value=null;
-}
-async function loadModels(){
-  const seq=++modelCatalogRequest;
-  modelCatalogLoading.value=true;
-  modelCatalogError.value='';
-  try{
-    const models=await invoke<string[]>('list_models');
-    if(seq!==modelCatalogRequest)return;
-    modelCatalog.value=models;
-    if(modelOverride.value!==null&&!modelChoices.value.includes(modelOverride.value))modelOverride.value=null;
-    if(!models.length)modelCatalogError.value='当前 Key 没有返回可选模型。';
-  }catch(e){
-    if(seq===modelCatalogRequest)modelCatalogError.value=String(e);
-  }finally{
-    if(seq===modelCatalogRequest)modelCatalogLoading.value=false;
-  }
-}
-function saveKey(clear=false){
-  if(!clear&&!key.value.trim())return;
-  void act('key',async()=>{
-    await invoke('save_key',{apiKey:clear?'':key.value});
-    key.value='';
-    resetModelCatalog();
-    if(!clear)void loadModels();
-    ok.value=clear?'API Key 已移除':'API Key 已保存在 Windows 凭据管理器';
-  });
-}
-function saveModel(){
-  const model=modelChoice.value;
-  if(!model||!modelDirty.value)return;
-  void act('save-model',async()=>{
-    await invoke('save_model',{model});
-    pref.value.model=model;
-    modelOverride.value=null;
-    ok.value=`已保存模型 ${model}。请测试连接后继续生成。`;
-  });
-}
-function checkModel(){
-  if(modelDirty.value)return;
-  const model=pref.value.model;
-  void act('model',async()=>{
-    await invoke('test_model');
-    ok.value=`${model} 连接和结构化输出测试通过。`;
-  });
-}
+const browsers={chrome:{name:'Chrome',url:'chrome://extensions'},edge:{name:'Edge',url:'edge://extensions'},firefox:{name:'Firefox',url:'about:debugging#/runtime/this-firefox'},brave:{name:'Brave',url:'brave://extensions'},vivaldi:{name:'Vivaldi',url:'vivaldi://extensions'}};
+const browserChoice=ref<keyof typeof browsers>('chrome');
 function install() {
   void act('chrome', async () => {
-    folder.value = await invoke<string>('chrome_setup');
-    ok.value = '扩展已准备好。更新时请在 Chrome 扩展页重新加载现有扩展。';
+    folder.value = await invoke<string>('chrome_setup',{browser:browserChoice.value});
+    ok.value = '扩展已准备好。请在所选浏览器中加载。';
   });
 }
 async function copy(text:string){try{await navigator.clipboard.writeText(text);ok.value='已复制';}catch{error.value='无法访问剪贴板';}}
-async function openQuoteMail(hit:{job:number;company:number;round:number}){switchJob(hit.job);if(hit.round>0)viewing.value=hit.round;await refresh();preview.value=await invoke<Company>('company_detail',{id:hit.job,company:hit.company});if(hit.round>0){companyRound.value=hit.round;await loadVersions(hit.job,hit.company);}}
+async function openQuoteMail(hit:{job:number;company:number;round:number}){switchJob(hit.job);if(hit.round>0)viewing.value=hit.round;await refreshDetail();preview.value=await invoke<Company>('company_detail',{id:hit.job,company:hit.company});if(hit.round>0){companyRound.value=hit.round;await loadVersions(hit.job,hit.company);}}
 const numberFormat=computed(()=>new Intl.NumberFormat(locale.value));
 const count=(n:number)=>numberFormat.value.format(n);
 </script>
 <template>
  <div class="shell">
-  <aside class="sidebar">
-   <div class="brand"><button class="brand-icon brand-notes" type="button" :aria-label="t('打开每日工作便签')" :aria-current="page==='daily'?'page':undefined" :title="t('打开每日工作便签')" @click="page='daily'"><img :src="planeLogo" alt="" width="38" height="38"></button><div><strong>CHIMON<span>.</span></strong><small class="brand-hint">{{ t('点击左侧logo进入便签') }}</small></div></div>
+  <aside class="sidebar" :class="{'sidebar--outreach':page==='work'||page==='market'}">
+   <div class="brand"><button class="brand-icon brand-notes" type="button" :aria-label="t('打开每日工作便签')" :aria-current="page==='daily'?'page':undefined" :title="t('打开每日工作便签')" @click="page='daily'"><img class="brand-logo-dark" :src="planeLogo" alt="" width="38" height="38"><img class="brand-logo-light" :src="lightPlaneLogo" alt="" width="38" height="38"></button><div><strong>CHIMON<span>.</span></strong><small class="brand-hint">{{ t('点击左侧logo进入便签') }}</small></div></div>
    <nav class="side-work" aria-labelledby="side-work-label">
     <div id="side-work-label" class="nav-label">{{ t('工作空间') }}</div>
-    <button class="nav" :class="{selected:page==='work'}" :aria-current="page==='work'?'page':undefined" @click="page='work'"><Layers3 :size="18"/>{{ t('开发信工作台') }}<ChevronRight :size="14" class="nav-arrow"/></button>
     <button class="nav" :class="{selected:page==='quote'}" :aria-current="page==='quote'?'page':undefined" @click="page='quote'"><Inbox :size="18"/>{{ t('询盘与报价') }}<ChevronRight :size="14" class="nav-arrow"/></button>
+    <button class="nav" :class="{selected:page==='work'||page==='market'}" :aria-current="page==='work'||page==='market'?'page':undefined" @click="openWork"><Layers3 :size="18"/>{{ t('开发信工作台') }}<ChevronRight :size="14" class="nav-arrow"/></button>
+    <button v-if="desktop" class="nav" :class="{selected:page==='contacts'}" :aria-current="page==='contacts'?'page':undefined" @click="page='contacts'"><FileSpreadsheet :size="18"/>{{t('客户资料')}}<ChevronRight :size="14" class="nav-arrow"/></button>
+    <button v-if="desktop" class="nav" :class="{selected:page==='whatsapp'}" :aria-current="page==='whatsapp'?'page':undefined" @click="page='whatsapp'"><Mail :size="18"/>{{t('WhatsApp 工具')}}<ChevronRight :size="14" class="nav-arrow"/></button>
     <button v-if="desktop" class="nav" :class="{selected:page==='jc'}" :aria-current="page==='jc'?'page':undefined" @click="page='jc'"><Archive :size="18"/>{{ t('JC客户爬取') }}<ChevronRight :size="14" class="nav-arrow"/></button>
+    <button v-if="desktop" class="nav" :class="{selected:page==='mailCleanup'}" :aria-current="page==='mailCleanup'?'page':undefined" @click="page='mailCleanup'"><Mail :size="18"/>{{ t('清理邮箱') }}<ChevronRight :size="14" class="nav-arrow"/></button>
+    <button v-if="desktop" class="nav" :class="{selected:page==='creative'}" :aria-current="page==='creative'?'page':undefined" @click="page='creative'"><Film :size="18"/>{{t('视频工作台')}}<ChevronRight :size="14" class="nav-arrow"/></button>
+    <button v-if="desktop" class="nav" :class="{selected:page==='imageStudio'}" :aria-current="page==='imageStudio'?'page':undefined" @click="page='imageStudio'"><ImagePlus :size="18"/>{{t('生图工作台')}}<ChevronRight :size="14" class="nav-arrow"/></button>
    </nav>
    <section class="side-recent" aria-labelledby="side-recent-label">
-    <div class="nav-label recent-label"><span id="side-recent-label">{{ t('最近任务') }}</span><button :title="t('导入工作簿')" :aria-label="t('导入工作簿')" @click="importOpen=true"><Plus :size="15"/></button></div>
-    <div v-if="!list.length" class="side-empty">{{ t('暂无工作簿') }}</div>
-    <div v-else class="side-jobs">
+    <div class="nav-label recent-label"><span id="side-recent-label">{{ t('最近任务') }}<small v-if="list.length" class="recent-count" aria-hidden="true"> · {{count(list.length)}}</small></span><button v-if="desktop" :title="t('导入工作簿')" :aria-label="t('导入工作簿')" @click="importOpen=true"><Plus :size="15"/></button></div>
+    <div v-if="!desktop" class="side-empty">{{ t('请在桌面工作台查看本机任务。') }}</div>
+    <div v-else-if="jobsError" class="side-empty" role="status" :title="jobsError">{{ t('最近任务读取失败') }} <button class="text-btn" @click="refreshJobs">{{ t('重试') }}</button></div>
+    <div v-else-if="!jobsLoaded" class="side-empty" role="status">{{ t('正在读取最近任务…') }}</div>
+    <div v-else-if="!list.length" class="side-empty">{{ t('暂无工作簿') }}</div>
+    <div v-if="list.length" class="side-jobs">
      <button v-for="j in list.slice(0,12)" :key="j.id" class="job-nav" :aria-current="activeId===j.id&&page==='work'?'true':undefined" @click="switchJob(j.id)" :title="j.name"><FileSpreadsheet :size="15"/><span>{{ j.name.replace(/\.xlsx$/i,'') }}</span></button>
     </div>
    </section>
@@ -506,14 +512,28 @@ const count=(n:number)=>numberFormat.value.format(n);
     <div id="side-system-label" class="nav-label">{{ t('系统管理') }}</div>
     <button class="nav" :class="{selected:page==='settings'}" :aria-current="page==='settings'?'page':undefined" @click="page='settings'"><Settings2 :size="18"/>{{ t('连接与设置') }}<ChevronRight :size="14" class="nav-arrow"/></button>
     <button class="nav" :class="{selected:page==='typography'}" :aria-current="page==='typography'?'page':undefined" @click="page='typography'"><Type :size="18"/>{{ t('字体与样式') }}<ChevronRight :size="14" class="nav-arrow"/></button>
+    <button v-if="desktop" class="nav" :class="{selected:page==='storage'}" :aria-current="page==='storage'?'page':undefined" @click="page='storage'"><FolderOpen :size="18"/>{{t('数据保存位置')}}<ChevronRight :size="14" class="nav-arrow"/></button>
    </nav>
-   <div class="side-foot"><div class="dot green"></div><div><b>{{ t('本机工作空间') }}</b><small>{{ t('Windows 单机版 · v0.1.0') }}</small></div></div>
+   <div class="side-foot"><div class="dot green"></div><div><b>{{ t('本机工作空间') }}</b><small>{{ t('Windows 单机版') }}<template v-if="appVersion"> · v{{appVersion}}</template></small></div></div>
   </aside>
   <main>
-   <header class="top"><span>{{page==='settings'||page==='typography'?t('系统管理'):t('工作空间')}} <ChevronRight :size="12"/> <strong>{{t(pageLabels[page])}}<template v-if="pref.testVersion">{{ t('（测试版）') }}</template></strong></span><div class="top-tools"><LanguageSwitcher/><ThemeToggle/><button class="connection" @click="page='settings'"><i class="dot" :class="bridgeOnline?'green':'gold'"></i><span><bdi>Chrome</bdi> {{t(bridgeLabel)}}</span></button></div></header>
+   <header class="top"><span>{{page==='settings'||page==='typography'||page==='storage'?t('系统管理'):t('工作空间')}} <ChevronRight :size="12"/> <strong>{{t(pageLabels[page])}}<template v-if="pref.testVersion">{{ t('（测试版）') }}</template></strong></span><div class="top-tools"><button type="button" class="connection" :title="t('放大地球仪')" :aria-label="t('放大地球仪')" @click="globe?.show($event)"><Globe :size="16"/></button><LanguageSwitcher/><ThemeToggle/><button class="connection" @click="page='settings'"><i class="dot" :class="bridgeOnline?'green':'gold'"></i><span>{{t('浏览器')}} {{t(bridgeLabel)}}</span></button></div></header>
    <div class="workspace" :class="{'workspace-notes':page==='daily','workspace-outreach':page==='work'}">
-    <div class="workspace-backdrop" aria-hidden="true"><OutreachMark/></div>
-    <div v-if="error||ok" class="toast" :class="{error}" role="status"><component :is="error?CircleAlert:Check" :size="17"/><span>{{t(error||ok)}}</span><button :title="t('关闭通知')" @click="error='';ok=''"><X :size="16"/></button></div>
+    <div class="workspace-backdrop"><BackdropGlobe ref="globe"/><OutreachMark/></div>
+    <div v-if="desktopClosing&&!desktopCloseError" class="toast" role="status">{{t('正在保存资料，完成后将关闭工作台…')}}</div>
+    <div v-if="desktopCloseError||error||ok" class="toast" :class="{error:desktopCloseError||error}" role="status"><component :is="desktopCloseError||error?CircleAlert:Check" :size="17"/><span>{{t(desktopCloseError||error||ok)}}</span><button :title="t('关闭通知')" @click="desktopCloseError='';error='';ok=''"><X :size="16"/></button></div>
+    <nav v-if="desktop&&(page==='work'||page==='market')" class="outreach-switch" :aria-label="t('生成方式')">
+      <button type="button" :aria-current="page==='work'?'page':undefined" @click="page='work'">{{t('按公司生成')}}</button>
+      <button type="button" :aria-current="page==='market'?'page':undefined" @click="page='market'">{{t('市场批量生成')}}</button>
+    </nav>
+    <SkillContent v-if="skillsOpened.market" v-show="page==='market'" area="market"/>
+    <section v-if="skillsOpened.contacts" v-show="page==='contacts'"><header class="settings-title"><h1>{{t('客户资料')}}</h1></header><SkillTables area="contacts"/></section>
+    <section v-if="skillsOpened.whatsapp" v-show="page==='whatsapp'">
+      <header class="settings-title"><h1>{{t('WhatsApp 工具')}}</h1></header>
+      <div class="skill-actions"><button class="btn subdued" :class="{'skill-active':whatsappTab==='number'}" :aria-pressed="whatsappTab==='number'" @click="whatsappTab='number'">{{t('号码表')}}</button><button class="btn subdued" :class="{'skill-active':whatsappTab==='ice'}" :aria-pressed="whatsappTab==='ice'" @click="whatsappTab='ice'">{{t('破冰文案')}}</button></div>
+      <SkillTables v-show="whatsappTab==='number'" area="whatsapp"/>
+      <SkillContent v-if="iceOpened" v-show="whatsappTab==='ice'" area="whatsapp"/>
+    </section>
     <template v-if="page==='work'">
      <section class="hero" aria-labelledby="outreach-title">
       <div class="hero-content">
@@ -634,6 +654,11 @@ const count=(n:number)=>numberFormat.value.format(n);
        </div>
       </section>
      </template>
+     <section v-else-if="!desktop||!jobsLoaded||jobsError||activeId!==null" class="empty-card" aria-live="polite">
+      <h3>{{ t('开发信工作台') }}</h3>
+      <p>{{ !desktop?t('请在桌面工作台查看本机任务。'):jobsError?t('最近任务读取失败'):error||t(activeId===null?'正在读取最近任务…':'正在读取任务详情…') }}</p>
+      <button v-if="jobsError||error" class="btn subdued" @click="error='';refreshJobs();refreshDetail()">{{t('重试')}}</button>
+     </section>
      <template v-else>
       <div class="section-top"><div><p class="eyebrow muted">WORKBOOKS</p><h2>{{ t('我的工作簿') }}</h2></div><span class="count-tag">{{list.length}} {{ t('项任务') }}</span></div>
       <section class="empty-card"><div class="empty-icon"><Inbox :size="29" :stroke-width="1.45"/></div><h3>{{ t('从一张客户表开始') }}</h3><p>{{ t('导入含有公司名称和源头文件的 .xlsx，系统会按公司归并查找。') }}<br class="wide"/>{{ t('每次进展自动保存，随时可以暂停、继续或导出。') }}</p><button class="btn subdued" @click="importOpen=true"><FolderOpen :size="16"/> {{ t('选择 Excel') }}</button></section>
@@ -644,40 +669,23 @@ const count=(n:number)=>numberFormat.value.format(n);
      <header class="settings-title"><p class="eyebrow"><span></span> {{ t('系统管理') }}</p><h1 id="workspace-typography-title">{{ t('字体与样式') }}</h1><p>{{ t('显示文字按各自的原字号缩放。输入框和编辑器使用指定字号。') }}</p></header>
      <WorkspaceTypography/>
     </section>
-    <QuoteDesk v-if="quoteOpened" v-show="page==='quote'" @open-mail="openQuoteMail"/>
+    <QuoteDesk v-if="quoteOpened" v-show="page==='quote'" :active="page==='quote'" @open-mail="openQuoteMail" @open-settings="page='settings'"/>
     <DailyDesk v-if="dailyOpened" v-show="page==='daily'" :active="page==='daily'"/>
-    <JcLocalDesk v-if="jcOpened" v-show="page==='jc'" :test-version="pref.testVersion"/>
+    <JcLocalDesk v-if="jcOpened" v-show="page==='jc'" :key="storageRevision" :test-version="pref.testVersion"/>
+    <MailCleanupDesk v-if="mailCleanupOpened" v-show="page==='mailCleanup'"/>
+    <CreativeDesk v-if="desktop&&(page==='creative'||page==='imageStudio')" :key="page" :image="page==='imageStudio'" @settings="goCreativeSettings"/>
+    <template v-if="desktop&&page==='storage'"><header class="settings-title"><h1>{{t('数据保存位置')}}</h1></header><DesktopDataSettings storage @storage-changed="storageRevision++"/></template>
     <template v-if="page==='settings'">
      <header class="settings-title"><p class="eyebrow"><span></span> {{ t('系统管理') }}</p><h1>{{ t('连接与设置') }}</h1><p>{{ t('管理本机的模型、浏览器连接与运行设置。') }}</p></header>
-     <section class="settings-card">
-      <div class="set-head">
-       <div class="set-icon"><KeyRound :size="21"/></div>
-       <div><h2>{{ t('模型连接') }}</h2><p>{{ t('使用自己的 API Key，从网关选择开发信模型。') }}</p></div>
-       <span class="pill" :class="pref.keySaved?'done':'pending'">{{pref.keySaved?t('已保存 Key'):t('未配置')}}</span>
-      </div>
-      <dl><div><dt>{{ t('网关') }}</dt><dd>{{pref.baseUrl}}</dd></div><div><dt>{{ t('当前模型') }}</dt><dd>{{pref.model||'—'}}</dd></div><div><dt>{{ t('推理强度') }}</dt><dd>{{pref.reasoning}}</dd></div></dl>
-      <label class="field">API Key<input v-model="key" type="password" autocomplete="off" :placeholder="t('粘贴你的网关 API Key')" @keyup.enter="saveKey()"></label>
-      <div class="actions">
-       <div><button class="btn primary" :disabled="!key.trim()||!!busy" @click="saveKey()"><Check :size="16"/>{{ t('保存 Key') }}</button></div>
-       <button v-if="pref.keySaved" class="text-btn" :disabled="!!busy" @click="saveKey(true)">{{ t('移除 Key') }}</button>
-      </div>
-      <div class="model-selection">
-       <label class="field">{{ t('生成模型') }} <select v-model="modelChoice" :disabled="!pref.keySaved||!!busy||modelCatalogLoading||!modelChoices.length" aria-describedby="model-help">
-         <option v-if="!modelChoices.length" disabled value="">{{ t('暂无模型') }}</option>
-         <option v-for="model in modelChoices" :key="model" :value="model">{{model}}</option>
-        </select>
-       </label>
-       <div class="actions"><div>
-        <button class="btn subdued" :disabled="!pref.keySaved||!!busy||modelCatalogLoading" @click="loadModels"><RotateCcw :size="15"/>{{modelCatalogLoading?t('正在读取…'):t('刷新模型列表')}}</button>
-        <button class="btn primary" :disabled="!pref.keySaved||!!busy||modelCatalogLoading||!modelDirty" @click="saveModel"><Check :size="16"/>{{ t('保存模型') }}</button>
-        <button class="btn subdued" :disabled="!pref.keySaved||modelDirty||!pref.model||!!busy" @click="checkModel"><Sparkles :size="16"/>{{busy==='model'?t('正在测试…'):t('测试连接')}}</button>
-       </div></div>
-       <p v-if="modelCatalogError" class="inline-error" role="status">{{modelCatalogError}}</p>
-       <p id="model-help" class="model-help">{{!pref.keySaved?t('保存 Key 后即可获取模型列表。'):modelDirty?t('先保存模型，再测试连接。'):t('模型保存后从下一家开始使用；已在生成的公司会用原模型完成。')}}</p>
-      </div>
-     </section>
-     <section class="settings-card"><div class="set-head"><div class="set-icon chrome"><Chrome :size="21"/></div><div><h2>{{ t('Chrome 扩展') }}</h2><p>{{ t('使用当前 Chrome 用户里的 JCtrans 和 WCA 登录。') }}<span v-if="pref.bridgeVersion"> {{ t('需要扩展') }} {{pref.bridgeVersion}}。</span></p></div><span class="pill" :class="bridgeOnline?'done':'missing'">{{t(bridgeLabel)}}</span></div><ol class="instructions"><li>{{ t('点击下方按钮准备本机扩展。') }}</li><li>{{ t('已安装：在') }} <code>chrome://extensions</code> {{ t('找到 CHIMON 扩展卡片，点「重新加载」。') }}</li><li>{{ t('首次安装：开启开发者模式，选择「加载已解压的扩展程序」，只选直接包含') }} <code>manifest.json</code> {{ t('的目录。') }}</li><li>{{ t('打开 CHIMON 扩展菜单，点「连接工作台」。') }}</li></ol><div class="actions"><div><button class="btn primary" :disabled="!!busy" @click="install"><FolderOpen :size="16"/>{{ t('准备 Chrome 扩展') }}</button><button class="btn subdued" @click="copy('chrome://extensions')">{{ t('复制扩展页地址') }}</button></div></div><div v-if="folder"><p class="path" @click="copy(folder)">{{folder}}</p><button class="btn subdued" @click="copy(folder)">{{ t('复制扩展目录') }}</button></div></section>
-     <section class="settings-card">
+     <section class="settings-group" id="creative-model-heading"><button type="button" class="settings-disclosure" @click="toggleSettings('models')" :aria-expanded="openSettingsGroup==='models'"><span class="settings-caret" aria-hidden="true">›</span>{{t('模型连接')}}</button><div v-if="openSettingsGroup==='models'" class="settings-sublist"><CreativeModelSettings v-if="desktop" :test-version="pref.testVersion" @outreach-changed="Object.assign(pref,$event)"/></div></section>
+     <DesktopDataSettings v-if="desktop"/>
+     <section class="settings-group"><button type="button" class="settings-disclosure" @click="toggleSettings('browser')" :aria-expanded="openSettingsGroup==='browser'"><span class="settings-caret" aria-hidden="true">›</span>{{t('浏览器扩展')}}</button><section v-if="openSettingsGroup==='browser'" class="settings-card"><div class="set-head"><div class="set-icon chrome"><Chrome :size="21"/></div><div><h2>{{t('浏览器扩展')}}</h2><p>{{t('使用所选浏览器里的 JCtrans 和 WCA 登录。')}}</p></div><span class="pill" :class="bridgeOnline?'done':'missing'">{{t(bridgeLabel)}}</span></div>
+       <label class="field">{{t('浏览器')}}<select v-model="browserChoice" @change="folder=''" ><option v-for="(browser,k) in browsers" :key="k" :value="k">{{browser.name}}</option></select></label>
+       <ol class="instructions"><li>{{t('点击下方按钮准备本机扩展。')}}</li><li v-if="browserChoice==='firefox'">{{t('在 about:debugging 的「此 Firefox」中临时加载扩展，选中 manifest.json。重启 Firefox 后需重新加载。')}}</li><li v-else>{{t('打开扩展页、开启开发者模式，加载包含 manifest.json 的目录。已经安装时点重新加载。')}}</li><li>{{t('打开 CHIMON 扩展菜单，点「连接工作台」。')}}</li></ol>
+       <div class="actions"><div><button class="btn primary" :disabled="!!busy" @click="install"><FolderOpen :size="16"/>{{t('准备浏览器扩展')}}</button><button class="btn subdued" @click="copy(browsers[browserChoice].url)">{{t('复制扩展页地址')}}</button></div></div>
+       <div v-if="folder"><p class="path">{{folder}}</p><button class="btn subdued" @click="copy(folder)">{{t('复制扩展目录')}}</button></div>
+     </section></section>
+     <section class="settings-group"><button type="button" class="settings-disclosure" @click="toggleSettings('runtime')" :aria-expanded="openSettingsGroup==='runtime'"><span class="settings-caret" aria-hidden="true">›</span>{{t('熄屏后继续运行')}}</button><section v-if="openSettingsGroup==='runtime'" class="settings-card">
       <div class="set-head">
        <div class="set-icon"><MonitorOff :size="21"/></div>
        <div><h2>{{ t('熄屏后继续运行') }}</h2><p>{{ t('保持工作台打开。需要网页查询时，同时保持 Chrome 和扩展连接。') }}</p></div>
@@ -688,7 +696,7 @@ const count=(n:number)=>numberFormat.value.format(n);
        {{pref.keepAwakeStatus==='requested'?t('已向 Windows 请求保持唤醒。'):pref.keepAwakeStatus==='failed'?t('Windows 未接受防睡眠请求，工作台会自动重试。'):t('有队列运行时自动生效。')}}
       </p>
       <p class="background-run-status">{{ t('屏幕仍可按 Windows 设置熄灭。手动睡眠、休眠或关机会中断运行。') }}</p>
-     </section>
+     </section></section>
     </template>
     <footer v-if="page==='work'">CHIMON INTERNATIONAL LOGISTICS <span>·</span> OUTREACH STUDIO</footer>
    </div>

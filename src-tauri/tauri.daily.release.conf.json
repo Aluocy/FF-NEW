@@ -1,0 +1,41 @@
+{
+  "productName": "货代开发工作台 1.0",
+  "version": "1.0.0",
+  "build": {
+    "beforeBuildCommand": "node node_modules/vue-tsc/bin/vue-tsc.js --noEmit && node node_modules/vite/bin/vite.js build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "货代开发工作台 1.0",
+        "width": 1260,
+        "height": 840,
+        "minWidth": 760,
+        "minHeight": 600,
+        "theme": "Dark"
+      }
+    ]
+  },
+  "bundle": {
+    "targets": ["nsis"],
+    "resources": {
+      "target/release-inputs/python-runtime/": "python-runtime/",
+      "target/release-inputs/postgres-runtime/": "postgres-runtime/",
+      "target/release-inputs/creative-runtime/": "creative-runtime/",
+      "../tools/Export-LegacyCreative.ps1": "migration/Export-LegacyCreative.ps1",
+      "../docs/CREATIVE_STUDIO.md": "migration/CREATIVE_STUDIO.md",
+      "../docs/CREATIVE_MODELS.md": "migration/CREATIVE_MODELS.md",
+      "../tools/Move-WorkbenchData.ps1": "migration/Move-WorkbenchData.ps1",
+      "../docs/WINDOWS_DAILY_1_0.md": "migration/WINDOWS_DAILY_1_0.md",
+      "../docs/BUILD_WORKBENCH.md": "migration/BUILD_WORKBENCH.md",
+      "../docs/DESKTOP_DATA.md": "migration/DESKTOP_DATA.md",
+      "../docs/MAIL_CLEANUP.md": "migration/MAIL_CLEANUP.md"
+    },
+    "windows": {
+      "allowDowngrades": false,
+      "nsis": { "compression": "zlib" },
+      "webviewInstallMode": { "type": "offlineInstaller", "silent": true }
+    }
+  }
+}

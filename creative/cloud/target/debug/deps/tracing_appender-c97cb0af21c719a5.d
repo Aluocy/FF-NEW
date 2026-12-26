@@ -1,0 +1,10 @@
+D:\FF\email-test\creative\cloud\target\debug\deps\tracing_appender-c97cb0af21c719a5.d: C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tracing-appender-0.2.5\src\lib.rs C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tracing-appender-0.2.5\src\non_blocking.rs C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tracing-appender-0.2.5\src\rolling.rs C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tracing-appender-0.2.5\src\rolling\builder.rs C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tracing-appender-0.2.5\src\worker.rs C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tracing-appender-0.2.5\src\sync.rs
+
+D:\FF\email-test\creative\cloud\target\debug\deps\libtracing_appender-c97cb0af21c719a5.rmeta: C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tracing-appender-0.2.5\src\lib.rs C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tracing-appender-0.2.5\src\non_blocking.rs C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tracing-appender-0.2.5\src\rolling.rs C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tracing-appender-0.2.5\src\rolling\builder.rs C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tracing-appender-0.2.5\src\worker.rs C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tracing-appender-0.2.5\src\sync.rs
+
+C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tracing-appender-0.2.5\src\lib.rs:
+C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tracing-appender-0.2.5\src\non_blocking.rs:
+C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tracing-appender-0.2.5\src\rolling.rs:
+C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tracing-appender-0.2.5\src\rolling\builder.rs:
+C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tracing-appender-0.2.5\src\worker.rs:
+C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tracing-appender-0.2.5\src\sync.rs:

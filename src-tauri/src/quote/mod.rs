@@ -2,6 +2,8 @@ use crate::{Result, err};
 use serde_json::{Value, json};
 use std::{collections::HashMap, sync::Mutex};
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+pub mod ai;
+pub mod clipboard;
 pub mod store;
 const LABELS: [&str; 3] = ["quote-goods", "quote-business", "quote-truck"];
 const PARTS: [&str; 3] = ["goods", "business", "truck"];
@@ -10,11 +12,17 @@ struct Binding {
     token: String,
     id: i64,
     section: String,
+    ready: bool,
+    open: bool,
+    normal_size: Option<tauri::LogicalSize<f64>>,
 }
+const FLOAT_MIN: tauri::LogicalSize<f64> = tauri::LogicalSize::new(270., 140.);
+const FLOAT_COMPACT: tauri::LogicalSize<f64> = tauri::LogicalSize::new(270., 40.);
 #[derive(Default)]
 pub struct Windows(
     Mutex<HashMap<String, Binding>>,
     Mutex<HashMap<String, (i32, i32)>>,
+    Mutex<()>,
 );
 
 #[cfg(windows)]
@@ -61,21 +69,79 @@ fn num(args: &Value, key: &str) -> i64 {
 fn notify(app: &tauri::AppHandle, id: i64) {
     let _ = app.emit("quote-changed", id);
 }
+fn notify_windows(app: &tauri::AppHandle) {
+    let open = app.state::<Windows>().0.lock().unwrap().values().any(|b| b.open);
+    let _ = app.emit_to(tauri::EventTarget::webview_window("main"), "quote-floats-visible", open);
+}
+pub fn window_destroyed(app: &tauri::AppHandle, label: &str) {
+    if LABELS.contains(&label) {
+        let state=app.state::<Windows>();
+        state.0.lock().unwrap().remove(label);
+        state.1.lock().unwrap().remove(label);
+        let _ = app.emit_to(tauri::EventTarget::webview_window("main"), "quote-float-closed", label);
+        notify_windows(app);
+    }
+}
+fn flush_targets(bindings: &mut HashMap<String, Binding>) -> (Vec<String>, Vec<String>) {
+    let mut ready = Vec::new();
+    let mut discard = Vec::new();
+    for label in LABELS {
+        if let Some(b) = bindings.get_mut(label) {
+            if !b.open || !b.ready {
+                // The editor has never been displayed, so there is nothing to save.
+                b.open = false;
+                discard.push(label.to_string());
+            } else {
+                ready.push(label.to_string());
+            }
+        }
+    }
+    (ready, discard)
+}
+#[cfg(test)]
+mod window_tests {
+    use super::*;
+
+    #[test]
+    fn flush_only_waits_on_open_editors_and_cancels_delayed_startup() {
+        let binding = |ready, open| Binding { token: "test".into(), id: 1, section: "goods".into(), ready, open, normal_size: None };
+        let mut windows = HashMap::from([
+            (LABELS[0].to_string(), binding(true, true)),
+            (LABELS[1].to_string(), binding(false, true)),
+            (LABELS[2].to_string(), binding(true, false)),
+        ]);
+        let (save, discard) = flush_targets(&mut windows);
+        assert_eq!(save, [LABELS[0]]);
+        assert_eq!(discard, [LABELS[1], LABELS[2]]);
+        assert!(!windows[LABELS[1]].open);
+        // A late ready message does not put the window back in the set to show.
+        windows.get_mut(LABELS[1]).unwrap().ready = true;
+        assert_eq!(flush_targets(&mut windows).0, [LABELS[0]]);
+        windows.get_mut(LABELS[0]).unwrap().open = false;
+        assert!(flush_targets(&mut windows).0.is_empty());
+    }
+}
 pub fn close_all(app: &tauri::AppHandle) {
     app.state::<Windows>().1.lock().unwrap().clear();
     for label in LABELS {
         let _ = remember_layout(app, label);
     }
-    app.state::<Windows>().0.lock().unwrap().clear();
+    for binding in app.state::<Windows>().0.lock().unwrap().values_mut(){binding.open=false;binding.ready=false;}
     for label in LABELS {
         if let Some(w) = app.get_webview_window(label) {
-            let _ = w.destroy();
+            let _ = w.hide();
         }
     }
+    notify_windows(app);
 }
 fn show(app: &tauri::AppHandle, main: &WebviewWindow, token: &str, id: i64) -> Result<Value> {
     let u = store::actor(token)?;
     store::get(&u, id)?;
+    let state = app.state::<Windows>();
+    let _creating = state.2.lock().map_err(err)?;
+    if state.0.lock().unwrap().values().any(|b| b.open && (b.id != id || b.token != token)) {
+        return Err("另一条询盘仍有悬浮窗未关闭。请先处理该悬浮窗中的提示。".into());
+    }
     let monitor = main.current_monitor().map_err(err)?;
     let scale = monitor.as_ref().map(|m| m.scale_factor()).unwrap_or(1.0);
     let (pos, mw, mh) = monitor
@@ -90,29 +156,16 @@ fn show(app: &tauri::AppHandle, main: &WebviewWindow, token: &str, id: i64) -> R
         })
         .unwrap_or(((40., 40.), 1280., 800.));
     let saved = store::pref(&u, "floating", None)?;
+    let monitors = main.available_monitors().map_err(err)?;
     for (i, label) in LABELS.iter().enumerate() {
-        app.state::<Windows>().0.lock().unwrap().insert(
-            label.to_string(),
-            Binding {
-                token: token.into(),
-                id,
-                section: PARTS[i].into(),
-            },
-        );
-        if let Some(w) = app.get_webview_window(label) {
-            w.set_always_on_top(true).map_err(err)?;
-            w.show().map_err(err)?;
-            let _ = w.emit("quote-changed", id);
-            continue;
-        }
         let fallback = (
             pos.0 + (mw - 435. * scale).max(0.),
             pos.1 + 15. * scale + i as f64 * ((mh - 30. * scale) / 3.).min(245. * scale),
         );
-        let s = &saved[*label];
+        let specific = store::pref(&u, &format!("floating-{label}"), None)?;
+        let s = if specific.is_object() { &specific } else { &saved[*label] };
         let mut x = s["x"].as_f64().unwrap_or(fallback.0);
         let mut y = s["y"].as_f64().unwrap_or(fallback.1);
-        let monitors = main.available_monitors().map_err(err)?;
         let on_screen = monitors.iter().any(|m| {
             let p = m.position();
             let sz = m.size();
@@ -127,29 +180,52 @@ fn show(app: &tauri::AppHandle, main: &WebviewWindow, token: &str, id: i64) -> R
         }
         let width = s["width"].as_f64().unwrap_or(410.).clamp(270., 1000.);
         let height = s["height"].as_f64().unwrap_or(220.).clamp(140., 800.);
-        let w = WebviewWindowBuilder::new(
+        if let Some(existing)=app.get_webview_window(label) {
+            if state.0.lock().unwrap().get(*label).is_some_and(|b|b.open) {
+                return Err("悬浮窗正在切换，请稍后重试。".into());
+            }
+            existing.set_min_size(Some(FLOAT_MIN)).map_err(err)?;
+            existing.set_size(tauri::LogicalSize::new(width,height)).map_err(err)?;
+            existing.set_position(tauri::PhysicalPosition::new(x as i32,y as i32)).map_err(err)?;
+            state.0.lock().unwrap().insert(label.to_string(),Binding{token:token.into(),id,section:PARTS[i].into(),ready:false,open:true,normal_size:None});
+            app.emit_to(tauri::EventTarget::webview_window(*label), "quote-float-open", json!({"id":id})).map_err(err)?;
+            continue;
+        }
+        state.0.lock().unwrap().insert(label.to_string(), Binding {
+            token: token.into(), id, section: PARTS[i].into(), ready: false, open: true, normal_size: None,
+        });
+        let builder = WebviewWindowBuilder::new(
             app,
             *label,
-            WebviewUrl::App(format!("index.html?quoteFloat={}", PARTS[i]).into()),
+            WebviewUrl::App(format!("quote-float.html?quoteFloat={}", PARTS[i]).into()),
         )
         .title(format!(
             "CHIMON · {}",
             ["整理货物", "商务回复", "卡车回复"][i]
         ))
         .inner_size(width, height)
-        .min_inner_size(270., 140.)
+        .min_inner_size(FLOAT_MIN.width, FLOAT_MIN.height)
         .visible(false)
         .decorations(false)
+        .transparent(true)
+        .zoom_hotkeys_enabled(false)
         .focused(false)
         .always_on_top(true)
         .skip_taskbar(true)
-        .resizable(true)
-        .build()
-        .map_err(err)?;
+        .resizable(true);
+        let built = crate::webview_profile(app, builder).build();
+        let w = match built {
+            Ok(w) => w,
+            Err(e) => {
+                state.0.lock().unwrap().remove(*label);
+                notify_windows(app);
+                return Err(err(e));
+            }
+        };
         w.set_position(tauri::PhysicalPosition::new(x as i32, y as i32))
             .map_err(err)?;
-        w.show().map_err(err)?;
     }
+    notify_windows(app);
     Ok(json!(true))
 }
 fn remember_layout(app: &tauri::AppHandle, label: &str) -> Result<()> {
@@ -163,14 +239,12 @@ fn remember_layout(app: &tauri::AppHandle, label: &str) -> Result<()> {
     };
     let s = w.scale_factor().map_err(err)?;
     let pos = w.outer_position().map_err(err)?;
-    let size = w.inner_size().map_err(err)?;
-    let mut p = store::pref(&u, "floating", None)?;
-    if !p.is_object() {
-        p = json!({})
-    }
-    p[label] =
-        json!({"x":pos.x,"y":pos.y,"width":size.width as f64/s,"height":size.height as f64/s});
-    store::pref(&u, "floating", Some(&p.to_string()))?;
+    let size = match b.normal_size {
+        Some(size) => size,
+        None => w.inner_size().map_err(err)?.to_logical::<f64>(s),
+    };
+    let p = json!({"x":pos.x,"y":pos.y,"width":size.width,"height":size.height});
+    store::pref(&u, &format!("floating-{label}"), Some(&p.to_string()))?;
     Ok(())
 }
 #[tauri::command]
@@ -229,6 +303,26 @@ pub async fn quote_api(
         }
         return Ok(Value::Null);
     }
+    if label != "main" && action == "float_ack" {
+        let result = val(&args, "result");
+        if result != "failed" {
+            return Err("未知便笺保存结果".into());
+        }
+        let _ = app.emit_to(
+            tauri::EventTarget::webview_window("main"),
+            "quote-float-flushed",
+            json!({"request":args["request"],"label":label,"result":result}),
+        );
+        return Ok(Value::Null);
+    }
+    if label == "main" && action == "float_hide_all" {
+        // The UI also needs to clear these windows after the login has expired.
+        close_all(&app);
+        return Ok(Value::Null);
+    }
+    if LABELS.contains(&label.as_str()) && action == "float_pending" {
+        return Ok(json!(app.state::<Windows>().0.lock().unwrap().get(&label).is_some_and(|b| b.open && !b.ready)));
+    }
     if label == "main" && action == "boot" {
         #[cfg(debug_assertions)]
         if let Some(smoke) = app.try_state::<Smoke>() {
@@ -285,30 +379,95 @@ pub async fn quote_api(
         .ok_or("请先登录询盘工作台")?;
     let user = store::actor(&effective)?;
     if label != "main" {
-        let b = binding.as_ref().ok_or("便笺会话已关闭")?;
+        binding.as_ref().ok_or("便笺会话已关闭")?;
         if !matches!(
             action.as_str(),
-            "float_load" | "float_close" | "float_zoom" | "float_save" | "float_layout"
+            "float_load"
+                | "float_ready"
+                | "float_close"
+                | "float_zoom"
+                | "float_compact"
+                | "float_save"
+                | "float_layout"
+                | "ai_scan"
         ) {
             return Err("便笺不支持此操作".into());
         }
-        store::get(&user, b.id)?;
+    } else if action.starts_with("float_")
+        && !matches!(action.as_str(), "float_show" | "float_flush_request" | "float_prewarm") {
+        return Err("此操作仅限便笺窗口".into());
     }
     match action.as_str() {
+        "float_prewarm" => {
+            if label!="main" { return Err("请从询盘主窗口预热便笺".into()); }
+            let state = app.state::<Windows>();
+            let _creating = state.2.lock().map_err(err)?;
+            for (i,name) in LABELS.iter().enumerate(){
+                if app.get_webview_window(name).is_none(){
+                    let builder=WebviewWindowBuilder::new(&app,*name,WebviewUrl::App(format!("quote-float.html?quoteFloat={}&idle=1",PARTS[i]).into()))
+                        .title("CHIMON · 询盘便笺").inner_size(410.,220.).min_inner_size(FLOAT_MIN.width,FLOAT_MIN.height)
+                        .visible(false).decorations(false).transparent(true).zoom_hotkeys_enabled(false).focused(false).always_on_top(true).skip_taskbar(true).resizable(true);
+                    crate::webview_profile(&app,builder).build().map_err(err)?;
+                }
+            }
+            Ok(Value::Null)
+        }
+        "ai_scan" => ai::run("scan",args).await,
+        "ai_fill" => ai::run("fill",args).await,
+        "ai_translate" => ai::run("translate",args).await,
+        "float_ready" => {
+            let state = app.state::<Windows>();
+            let mut bindings = state.0.lock().unwrap();
+            let b = bindings.get_mut(&label).ok_or("便笺会话已关闭")?;
+            if !b.open || b.id != num(&args, "id") { return Ok(json!(false)); }
+            b.ready = true;
+            if b.open { window.show().map_err(err)?; }
+            Ok(json!(true))
+        }
         "float_close" => {
+            if binding.as_ref().is_none_or(|b| b.id != num(&args, "id")) {
+                return Err("悬浮窗已切换到另一条询盘".into());
+            }
             let _ = remember_layout(&app, &label);
             window.hide().map_err(err)?;
+            if let Some(b)=app.state::<Windows>().0.lock().unwrap().get_mut(&label){b.open=false;b.ready=false;}
+            let _ = app.emit_to(tauri::EventTarget::webview_window("main"), "quote-float-closed", &label);
+            notify_windows(&app);
             Ok(Value::Null)
         }
         "float_layout" => {
             remember_layout(&app, &label)?;
             Ok(Value::Null)
         }
+        "float_compact" => {
+            let b = binding.as_ref().ok_or("便笺会话已关闭")?;
+            let compact = args["compact"].as_bool().ok_or("缺少便笺缩略状态")?;
+            if compact == b.normal_size.is_some() { return Ok(json!(compact)); }
+            let scale = window.scale_factor().map_err(err)?;
+            let (next, size, minimum, previous_minimum) = if compact {
+                let full = window.inner_size().map_err(err)?.to_logical::<f64>(scale);
+                (Some(full), FLOAT_COMPACT, FLOAT_COMPACT, FLOAT_MIN)
+            } else {
+                (None, b.normal_size.unwrap(), FLOAT_MIN, FLOAT_COMPACT)
+            };
+            window.set_min_size(Some(minimum)).map_err(err)?;
+            if let Err(error) = window.set_size(size) {
+                let _ = window.set_min_size(Some(previous_minimum));
+                return Err(err(error));
+            }
+            if let Some(active) = app.state::<Windows>().0.lock().unwrap().get_mut(&label) {
+                active.normal_size = next;
+            }
+            Ok(json!(compact))
+        }
         "float_zoom" => {
+            if binding.as_ref().is_some_and(|b| b.normal_size.is_some()) {
+                return Err("请先展开便笺再缩放".into());
+            }
             let z = args["zoom"].as_f64().unwrap_or(1.).clamp(0.6, 2.0);
             let old = store::pref(&user, &format!("zoom-{label}"), None)?
                 .as_f64()
-                .unwrap_or(1.);
+                .unwrap_or(1.).clamp(0.6, 2.0);
             let size = window.inner_size().map_err(err)?;
             let scale = window.scale_factor().map_err(err)?;
             window
@@ -321,14 +480,18 @@ pub async fn quote_api(
             Ok(json!(z))
         }
         "float_show" => show(&app, &window, &effective, num(&args, "id")),
-        "float_hide_all" => {
-            for l in LABELS {
-                if let Some(w) = app.get_webview_window(l) {
-                    let _ = remember_layout(&app, l);
-                    w.hide().map_err(err)?
+        "float_flush_request" => {
+            let (ready, discard) = flush_targets(&mut app.state::<Windows>().0.lock().unwrap());
+            if !ready.is_empty() {
+                app.emit("quote-float-flush",json!({"request":args["request"],"windows":ready})).map_err(err)?;
+            }
+            for label in &discard {
+                if let Some(window) = app.get_webview_window(label) {
+                    window.hide().map_err(err)?;
                 }
             }
-            Ok(Value::Null)
+            notify_windows(&app);
+            Ok(json!(ready))
         }
         "logout" => {
             close_all(&app);
@@ -340,18 +503,22 @@ pub async fn quote_api(
             crate::blocking(move || match action.as_str() {
                 "me" => Ok(json!(user)),
                 "search_mail" => crate::db::search_content(val(&args, "term")),
-                "list" => Ok(json!(store::list(
+                "list" => Ok(json!(store::ledger(
                     &user,
                     val(&args, "term"),
                     val(&args, "status")
                 )?)),
                 "get" => Ok(json!(store::get(&user, num(&args, "id"))?)),
+                "recovery" => store::recovery(&user,num(&args,"id"),args.get("value")),
+                "reserve_number" => Ok(json!(store::reserve_number()?)),
+                "company_template"=>store::company_template(&user,args.get("value")),
                 "save" => {
-                    let d = store::save(
+                    let d = store::save_mode(
                         &user,
                         serde_json::from_value(args["inquiry"].clone()).map_err(err)?,
+                        args["checkpoint"].as_bool().unwrap_or(true),
                     )?;
-                    notify(&app, d.id);
+                    for label in LABELS {let _=app.emit_to(tauri::EventTarget::webview_window(label),"quote-changed",d.id);}
                     Ok(json!(d))
                 }
                 "review" => {
@@ -415,29 +582,16 @@ pub async fn quote_api(
                 }
                 "float_load" => {
                     let b = binding.ok_or("不是便笺窗口")?;
-                    let d = store::get(&user, b.id)?;
-                    let zoom = store::pref(&user, &format!("zoom-{label}"), None)?;
-                    let fonts = store::pref(&user, "desktop-typography", None)?;
-                    let legacy = store::pref(&user, "styles", None)?;
-                    let legacy_section = &legacy[&b.section];
-                    Ok(json!({"inquiry":d,"section":b.section,"zoom":zoom.as_f64().unwrap_or(1.),
-                        "typography":fonts[&b.section],"legacyStyle":{
-                            "font":legacy_section["font"],"size":legacy_section["size"],"spacing":legacy_section["spacing"]
-                        }}))
+                    store::float_payload(&user,b.id,&b.section,&label,b.open&&!b.ready)
                 }
                 "float_save" => {
                     let b = binding.ok_or("不是便笺窗口")?;
-                    let mut d = store::get(&user, b.id)?;
-                    if d.id != num(&args, "id") || d.revision != num(&args, "revision") {
-                        return Err("询盘已更新，请载入最新内容后再编辑便笺".into());
-                    }
-                    d.sections.insert(
-                        b.section,
-                        serde_json::from_value(args["block"].clone()).map_err(err)?,
-                    );
-                    let d = store::save(&user, d)?;
-                    notify(&app, d.id);
-                    Ok(json!(d))
+                    if !b.open || !b.ready || b.id != num(&args, "id") || b.section != val(&args, "section") { return Err("悬浮窗已切换到另一条询盘，当前内容尚未保存。".into()); }
+                    let previous = serde_json::from_value::<store::Block>(args["previous"].clone()).map_err(err)?;
+                    let block = serde_json::from_value::<store::Block>(args["block"].clone()).map_err(err)?;
+                    let d = store::save_section_draft(&user, b.id, &b.section, &previous, &block)?;
+                    notify(&app,d.id);
+                    Ok(json!({"id":d.id,"number":d.number,"title":d.title,"sections":{(b.section.clone()):d.sections.get(&b.section)}}))
                 }
                 _ => Err("未知询盘操作".into()),
             })

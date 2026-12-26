@@ -5,7 +5,7 @@ const { locale, current, t } = useLocale();
 </script>
 
 <template>
-  <label class="language-switcher" dir="ltr">
+  <label class="language-switcher connection" dir="ltr">
     <Globe :size="15" aria-hidden="true"/>
     <span class="language-current" :lang="current.id" aria-hidden="true">{{ current.label }}</span>
     <select v-model="locale" :aria-label="t('界面语言')" :title="t('切换界面语言')">

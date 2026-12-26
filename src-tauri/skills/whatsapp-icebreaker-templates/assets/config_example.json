@@ -1,0 +1,18 @@
+{
+  "country": "马来",
+  "sheet_title": "马来破冰文案",
+  "items": [
+    {
+      "message": "Hi {name}, hope you're well.\nWe run VZ ex-CTU via BKK into KUL with daily first legs.\nWorth a quick rate check?",
+      "cn": "你好，{name}，希望你一切都好。\n我们操作 VZ 成都 CTU 经曼谷 BKK 到吉隆坡 KUL，头程每日。\n值得快速核一下运价吗？",
+      "words": "Quick note = 简短提示（低压力开场）\nVZ = 越捷航空二字码（承运人）\nCTU = 成都三字码（起运口岸）\nBKK = 曼谷三字码（中转点）\nKUL = 吉隆坡三字码（目的口岸）\ndaily first legs = 头程每日（名录原文）\n{name} = 客户姓名占位符，发送前由自动化工具替换\nWA 文案不写署名，不用破折号",
+      "grammar": "1. Hope you're well 是常见问候，含 {name} 便于替换。\n2. We run ... via ... into ... 用 via 表中转，不宣称直飞。\n3. daily first legs 照录名录，不写航班号。\n4. Worth a quick rate check? 省略式问句作低压力 CTA。\n5. 全条 3 行、无署名、无 em dash，适合 WhatsApp。"
+    },
+    {
+      "message": "Quick note, {name}. CZ runs narrow-body service ex-SZX into KUL.\nHandy if you need a shorter transit from South China.\nWant me to check a rate for your next shipment?",
+      "cn": "简单说一句，{name}。CZ 有深圳 SZX 起飞、窄体客机到吉隆坡 KUL 的服务。\n如果你从华南出货、希望中转更短，这条线会比较方便。\n要我帮你查一下下一票的运价吗？",
+      "words": "Quick note = 简短提示\nCZ = 南航二字码（承运人）\nSZX = 深圳三字码（起运口岸）\nKUL = 吉隆坡三字码（目的口岸）\nnarrow-body = 窄体客机（名录原文，不写成宽体）\ntransit = 中转时长\n{name} = 客户姓名占位符，发送前由自动化工具替换\nWA 文案不写署名，不用破折号",
+      "grammar": "1. Quick note, {name}. 用句号分句，不用 em dash。\n2. runs narrow-body service 第三人称陈述运力，不承诺班期。\n3. ex-SZX 表起运，into KUL 表方向，均用三字码。\n4. Handy if... 条件省略句，口语自然。\n5. Want me to check...? 是低压力 CTA，全条不写署名。"
+    }
+  ]
+}

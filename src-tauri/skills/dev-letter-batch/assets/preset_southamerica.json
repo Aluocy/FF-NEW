@@ -1,0 +1,413 @@
+{
+  "base_dir": "",
+  "country_cn": "南美",
+  "prefix": "南美开发",
+  "out_dir": "南美自动化",
+  "doc_folder": "开发-南美",
+  "xlsx_name": "南美开发标题.xlsx",
+  "sheet_title": "南美开发标题",
+  "style_doc": "",
+  "template_doc": "",
+  "language": {
+    "russian": false,
+    "telegram_first": false
+  },
+  "code_cleanup": {
+    "enabled": true,
+    "keep_phrases": [
+      "Beijing, Tianjin, Shanghai y Shenzhen",
+      "Beijing, Tianjin, Shanghai and Shenzhen"
+    ]
+  },
+  "validation": {
+    "diversity": {
+      "enabled": false,
+      "_reason": "2026-12-01 全西语已验收历史批次，仅用于换目录复现；新批次必须 enabled:true"
+    },
+    "required": [
+      "Dear \\{\\{name\\}\\},",
+      "\\bET\\b",
+      "\\bMFM\\b",
+      "\\bMAD\\b",
+      "\\bD47\\b",
+      "\\bEHU\\b",
+      "\\bGRU\\b",
+      "\\bSCL\\b",
+      "\\bBOG\\b",
+      "\\bEZE\\b",
+      "\\bLIM\\b",
+      "South America|Sudamérica",
+      "import",
+      "export",
+      "Estimado colega:",
+      "soy Zeya, de CHIMON \\(China, desde 2011\\)",
+      "Sudamérica",
+      "vuelo D47",
+      "2011",
+      "Beijing",
+      "Tianjin",
+      "Shanghai",
+      "Shenzhen",
+      "SINOPEC",
+      "TEBA",
+      "CRRC",
+      "end-to-end|extremo a extremo",
+      "www\\.chimon\\.com\\.cn",
+      "24/7",
+      "WhatsApp",
+      "peak season|temporada alta",
+      "CHIMON International Logistics Co., Ltd"
+    ],
+    "banned": [
+      "Dear Partner",
+      "This is Zeya from CHIMON",
+      "founded in 2011",
+      "flight D47",
+      "import and export",
+      "\\[country",
+      "\\[airline",
+      "\\[Tu Nombre",
+      "non-stop",
+      "guaranteed space",
+      "allocated space agreements",
+      "dedicated route agreements",
+      "reliable route agreements",
+      "airline partners",
+      "into the CIS",
+      "vosotros",
+      "vuestro",
+      "vuestra",
+      "coger",
+      "(?i)^\\s*(Saludos cordiales|Atenciosamente),?\\s*$",
+      "Zeya\\s*[|｜/]\\s*(Cargo|CHIMON)"
+    ],
+    "full_names": [
+      "Madrid",
+      "Macau",
+      "Ezhou",
+      "Sao Paulo",
+      "São Paulo",
+      "Buenos Aires",
+      "Santiago de Chile",
+      "Bogotá",
+      "Mexico City",
+      "Lima",
+      "Guangzhou",
+      "Chengdu",
+      "Incheon"
+    ],
+    "min_paragraphs": 9,
+    "bilingual_unique": [
+      {
+        "keep": "soy Zeya, de CHIMON",
+        "drop": "This is Zeya from CHIMON"
+      },
+      {
+        "keep": "desde 2011",
+        "drop": "founded in 2011"
+      },
+      {
+        "keep": "vuelo D47",
+        "drop": "flight D47"
+      },
+      {
+        "keep": "Sudamérica",
+        "drop": "South America"
+      },
+      {
+        "keep": "temporada alta",
+        "drop": "peak season"
+      },
+      {
+        "keep": "extremo a extremo",
+        "drop": "end-to-end"
+      },
+      {
+        "keep": "importación y exportación",
+        "drop": "import and export"
+      },
+      {
+        "keep": "Saludos cordiales",
+        "drop": "Best regards"
+      }
+    ],
+    "extra_regex_fail": [
+      "\\b(?:ET|CZ|OZ|VZ|QR|6E|FS)\\d{2,4}\\b",
+      "CZ[^.]{0,100}South America"
+    ],
+    "redundancy": {
+      "max_occurrences": 1,
+      "phrases": [
+        "Beijing, Tianjin, Shanghai y Shenzhen",
+        "desde 2011",
+        "soy Zeya, de CHIMON",
+        "Sudamérica",
+        "vuelo D47",
+        "importación y exportación",
+        "temporada alta",
+        "espacio y tarifas estables",
+        "extremo a extremo",
+        "CHIMON International Logistics Co., Ltd",
+        "SINOPEC, TEBA y CRRC",
+        "www.chimon.com.cn",
+        "WhatsApp",
+        "Saludos cordiales"
+      ]
+    }
+  },
+  "letters": [
+    {
+      "title": "Chimon China to South America — ET via MAD and Direct ex-EHU",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Estimado colega:",
+        "",
+        "soy Zeya, de CHIMON (China, desde 2011), con sedes en Beijing, Tianjin, Shanghai y Shenzhen.",
+        "",
+        "Trabajamos carga aérea desde China en las rutas que se describen a continuación.",
+        "",
+        "Les escribo para ofrecerles una alternativa en sus envíos.",
+        "",
+        "Nuestro servicio desde China a Sudamérica opera dos opciones con ET: una conexión ex-MFM vía MAD en el vuelo D47 hacia BOG, MDE, CLO, EZE, GRU, SCL, VCP, REC, MAO, ASU, CCS, COR, CUN, GYE, HAV, LIM, MVD, PTY, PUJ, SAP, SDQ, SSA, STI, UIO y VVI, y un servicio directo ex-EHU hacia GRU y SCL. Gestionamos carga de importación y exportación en ambas.",
+        "",
+        "Con espacio reservado con antelación antes de la temporada alta, mantenemos espacio y tarifas estables cuando el mercado se ajusta.",
+        "",
+        "CHIMON International Logistics Co., Ltd atiende a empresas Fortune 500 como SINOPEC, TEBA y CRRC, y ofrece soluciones de extremo a extremo para sus operaciones de carga. Más información: www.chimon.com.cn",
+        "",
+        "Si aún no conocen esta ruta, también puedo enviarles una nota breve con los códigos de destino y los documentos que necesitamos.",
+        "",
+        "Envíenme el destino y el peso facturable y les respondo con ruta, espacio y tarifa.",
+        "",
+        "Pueden contactarme por WhatsApp, correo electrónico o teléfono — nuestro equipo está disponible las 24 horas (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon — A Second Partner for Your South America Air Freight",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Estimado colega:",
+        "",
+        "soy Zeya, de CHIMON (China, desde 2011), con sedes en Beijing, Tianjin, Shanghai y Shenzhen.",
+        "",
+        "Desde China trabajamos dos opciones con ET hacia Sudamérica: ex-MFM con conexión en MAD y el vuelo D47 a BOG, EZE, GRU, SCL, LIM y otros destinos de la red, además de una salida directa ex-EHU a GRU y SCL. Gestionamos importación y exportación en ambas.",
+        "",
+        "Si están abiertos a sumar otro socio logístico para comparar tarifas, con gusto apoyo sus embarques.",
+        "",
+        "",
+        "Con espacio reservado con antelación antes de la temporada alta, mantenemos espacio y tarifas estables cuando el mercado se ajusta.",
+        "",
+        "CHIMON International Logistics Co., Ltd atiende a empresas Fortune 500 como SINOPEC, TEBA y CRRC, y ofrece soluciones de extremo a extremo para sus operaciones de carga. Más información: www.chimon.com.cn",
+        "",
+        "¿Trabajan con importaciones desde Asia? Podemos apoyarles con el origen en China y la documentación necesaria.",
+        "",
+        "Una sola consulta en su próximo embarque basta para comparar.",
+        "",
+        "Pueden contactarme por WhatsApp, correo electrónico o teléfono — nuestro equipo está disponible las 24 horas (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon China–South America Air Cargo, A Brief Introduction",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Estimado colega:",
+        "",
+        "soy Zeya, de CHIMON (China, desde 2011), con sedes en Beijing, Tianjin, Shanghai y Shenzhen.",
+        "",
+        "Podemos mover su carga desde China a Sudamérica con ET: salimos de MFM, conectamos en MAD con el vuelo D47 hacia BOG, EZE, GRU, SCL, LIM y otros puntos, y contamos con salidas directas ex-EHU hacia GRU y SCL. Trabajamos importación y exportación.",
+        "",
+        "Una breve presentación: somos un operador chino con producto aéreo propio y yo soy la persona que sigue su expediente desde la consulta hasta la llegada.",
+        "",
+        "",
+        "Con espacio reservado con antelación antes de la temporada alta, mantenemos espacio y tarifas estables cuando el mercado se ajusta.",
+        "",
+        "CHIMON International Logistics Co., Ltd atiende a empresas Fortune 500 como SINOPEC, TEBA y CRRC, y ofrece soluciones de extremo a extremo para sus operaciones de carga. Más información: www.chimon.com.cn",
+        "",
+        "Movemos electrónica, autopartes, maquinaria, textiles y carga general; díganme qué manejan y ajusto la ruta.",
+        "",
+        "Me gustaría sumarme a su lista de socios en el exterior.",
+        "",
+        "Pueden contactarme por WhatsApp, correo electrónico o teléfono — nuestro equipo está disponible las 24 horas (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon — Space Into South America When the Market Tightens",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Estimado colega:",
+        "",
+        "soy Zeya, de CHIMON (China, desde 2011), con sedes en Beijing, Tianjin, Shanghai y Shenzhen.",
+        "",
+        "Nuestro servicio desde China a Sudamérica opera dos opciones con ET: una conexión ex-MFM vía MAD en el vuelo D47 hacia BOG, EZE, GRU, SCL, LIM y otros puntos de la red, y un servicio directo ex-EHU hacia GRU y SCL. Gestionamos carga de importación y exportación en ambas.",
+        "",
+        "La primera pregunta en esta ruta suele ser si aún hay espacio disponible.",
+        "",
+        "",
+        "Con espacio reservado con antelación antes de la temporada alta, mantenemos espacio y tarifas estables cuando el mercado se ajusta.",
+        "",
+        "CHIMON International Logistics Co., Ltd atiende a empresas Fortune 500 como SINOPEC, TEBA y CRRC, y ofrece soluciones de extremo a extremo para sus operaciones de carga. Más información: www.chimon.com.cn",
+        "",
+        "Confirmamos la reserva con antelación y mantenemos la documentación sencilla para que su expediente no se detenga.",
+        "",
+        "Si tienen un embarque próximo, compartan los datos y les confirmo qué espacio hay disponible.",
+        "",
+        "Pueden contactarme por WhatsApp, correo electrónico o teléfono — nuestro equipo está disponible las 24 horas (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon — Three Layers of Service Into South America",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Estimado colega:",
+        "",
+        "soy Zeya, de CHIMON (China, desde 2011), con sedes en Beijing, Tianjin, Shanghai y Shenzhen.",
+        "",
+        "Trabajamos carga aérea desde China hacia Sudamérica en las rutas que se describen a continuación.",
+        "",
+        "Nuestro servicio puede organizarse en tres niveles.",
+        "",
+        "Nuestro servicio tiene tres capas:",
+        "• Conexión — ET ex-MFM vía MAD en el vuelo D47 hacia BOG, EZE, GRU, SCL, LIM y el resto de la red.",
+        "• Directo — ET ex-EHU hacia GRU y SCL.",
+        "• Un punto aparte — CZ de fuselaje ancho ex-SZX a MEX. No forma parte de esta red.",
+        "Gestionamos importación y exportación en estas rutas.",
+        "",
+        "Con espacio reservado con antelación antes de la temporada alta, mantenemos espacio y tarifas estables cuando el mercado se ajusta.",
+        "",
+        "CHIMON International Logistics Co., Ltd atiende a empresas Fortune 500 como SINOPEC, TEBA y CRRC, y ofrece soluciones de extremo a extremo para sus operaciones de carga. Más información: www.chimon.com.cn",
+        "",
+        "Indíquenme qué ruta se ajusta a su carga y les envío una tarifa.",
+        "",
+        "Pueden contactarme por WhatsApp, correo electrónico o teléfono — nuestro equipo está disponible las 24 horas (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon — Routing Map for BOG, EZE, GRU, SCL and Beyond",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Estimado colega:",
+        "",
+        "soy Zeya, de CHIMON (China, desde 2011), con sedes en Beijing, Tianjin, Shanghai y Shenzhen.",
+        "",
+        "Trabajamos carga aérea desde China hacia Sudamérica en las rutas que se describen a continuación.",
+        "",
+        "Les resumo las rutas de forma práctica.",
+        "",
+        "Aquí tienen un mapa sencillo de cobertura:",
+        "• Vía MAD — ET ex-MFM en el vuelo D47 hacia BOG, MDE, CLO, EZE, GRU, SCL, VCP, REC, MAO, ASU, CCS, COR, CUN, GYE, HAV, LIM, MVD, PTY, PUJ, SAP, SDQ, SSA, STI, UIO y VVI.",
+        "• Directo — ET ex-EHU hacia GRU y SCL.",
+        "• Un punto aparte — CZ de fuselaje ancho ex-SZX a MEX. No forma parte de esta red.",
+        "Gestionamos importación y exportación en las dos opciones de ET.",
+        "",
+        "Con espacio reservado con antelación antes de la temporada alta, mantenemos espacio y tarifas estables cuando el mercado se ajusta.",
+        "",
+        "CHIMON International Logistics Co., Ltd atiende a empresas Fortune 500 como SINOPEC, TEBA y CRRC, y ofrece soluciones de extremo a extremo para sus operaciones de carga. Más información: www.chimon.com.cn",
+        "",
+        "Si su destino no aparece en la lista, envíenmelo y reviso la ruta más cercana.",
+        "",
+        "Pueden contactarme por WhatsApp, correo electrónico o teléfono — nuestro equipo está disponible las 24 horas (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon — Steady Space, Predictable Rates, Faster Confirmation",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Estimado colega:",
+        "",
+        "soy Zeya, de CHIMON (China, desde 2011), con sedes en Beijing, Tianjin, Shanghai y Shenzhen.",
+        "",
+        "Nuestro servicio desde China a Sudamérica opera dos opciones con ET: una conexión ex-MFM vía MAD en el vuelo D47 hacia BOG, EZE, GRU, SCL, LIM y otros puntos de la red, y un servicio directo ex-EHU hacia GRU y SCL. Gestionamos carga de importación y exportación en ambas.",
+        "",
+        "Quienes compran en esta ruta suelen pedir tres cosas: espacio, tarifas previsibles y una respuesta rápida.",
+        "",
+        "",
+        "Con espacio reservado con antelación antes de la temporada alta, mantenemos espacio y tarifas estables cuando el mercado se ajusta.",
+        "",
+        "CHIMON International Logistics Co., Ltd atiende a empresas Fortune 500 como SINOPEC, TEBA y CRRC, y ofrece soluciones de extremo a extremo para sus operaciones de carga. Más información: www.chimon.com.cn",
+        "",
+        "Envíenme la mercancía, el peso facturable y el destino, y les respondo pronto con ruta y tarifa.",
+        "",
+        "Pueden contactarme por WhatsApp, correo electrónico o teléfono — nuestro equipo está disponible las 24 horas (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon — A Backup Partner for Urgent South America Cargo",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Estimado colega:",
+        "",
+        "soy Zeya, de CHIMON (China, desde 2011), con sedes en Beijing, Tianjin, Shanghai y Shenzhen.",
+        "",
+        "Desde China trabajamos dos opciones con ET hacia Sudamérica: ex-MFM con conexión en MAD y el vuelo D47 a BOG, EZE, GRU, SCL, LIM y otros destinos de la red, además de una salida directa ex-EHU a GRU y SCL. Gestionamos importación y exportación en ambas.",
+        "",
+        "Si necesitan un socio alterno para carga urgente desde China, podemos ayudarles.",
+        "",
+        "",
+        "Con espacio reservado con antelación antes de la temporada alta, mantenemos espacio y tarifas estables cuando el mercado se ajusta.",
+        "",
+        "CHIMON International Logistics Co., Ltd atiende a empresas Fortune 500 como SINOPEC, TEBA y CRRC, y ofrece soluciones de extremo a extremo para sus operaciones de carga. Más información: www.chimon.com.cn",
+        "",
+        "Para embarques urgentes revisamos primero la opción más rápida y les damos una hora límite clara.",
+        "",
+        "Si me dan la ciudad de recogida y el plazo, les respondo con la mejor opción.",
+        "",
+        "Pueden contactarme por WhatsApp, correo electrónico o teléfono — nuestro equipo está disponible las 24 horas (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon — End-to-End Air Logistics on the China–South America Lane",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Estimado colega:",
+        "",
+        "soy Zeya, de CHIMON (China, desde 2011), con sedes en Beijing, Tianjin, Shanghai y Shenzhen.",
+        "",
+        "Podemos mover su carga desde China a Sudamérica con ET: salimos de MFM, conectamos en MAD con el vuelo D47 hacia BOG, EZE, GRU, SCL, LIM y otros puntos, y contamos con salidas directas ex-EHU hacia GRU y SCL. Trabajamos importación y exportación.",
+        "",
+        "Además del tramo aéreo, coordinamos la recogida en origen, la documentación y la entrega al transportista; en destino trabajamos con el agente que designen.",
+        "",
+        "",
+        "Con espacio reservado con antelación antes de la temporada alta, mantenemos espacio y tarifas estables cuando el mercado se ajusta.",
+        "",
+        "CHIMON International Logistics Co., Ltd atiende a empresas Fortune 500 como SINOPEC, TEBA y CRRC, y ofrece soluciones de extremo a extremo para sus operaciones de carga. Más información: www.chimon.com.cn",
+        "",
+        "Si quieren un único contacto para todo el proceso, con gusto me encargo.",
+        "",
+        "Pueden contactarme por WhatsApp, correo electrónico o teléfono — nuestro equipo está disponible las 24 horas (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon — One Shipment Is Enough for a First Rate Check",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Estimado colega:",
+        "",
+        "soy Zeya, de CHIMON (China, desde 2011), con sedes en Beijing, Tianjin, Shanghai y Shenzhen.",
+        "",
+        "Nuestro servicio desde China a Sudamérica opera dos opciones con ET: una conexión ex-MFM vía MAD en el vuelo D47 hacia BOG, EZE, GRU, SCL, LIM y otros puntos de la red, y un servicio directo ex-EHU hacia GRU y SCL. Gestionamos carga de importación y exportación en ambas.",
+        "",
+        "No necesitan una prueba larga: un solo embarque basta para una primera comprobación de tarifa.",
+        "",
+        "",
+        "Con espacio reservado con antelación antes de la temporada alta, mantenemos espacio y tarifas estables cuando el mercado se ajusta.",
+        "",
+        "CHIMON International Logistics Co., Ltd atiende a empresas Fortune 500 como SINOPEC, TEBA y CRRC, y ofrece soluciones de extremo a extremo para sus operaciones de carga. Más información: www.chimon.com.cn",
+        "",
+        "Indíquenme el destino (GRU, SCL, BOG o LIM), el peso facturable y la mercancía, y les respondo con ruta y tarifa.",
+        "",
+        "Una primera cotización solo cuesta un correo.",
+        "",
+        "Pueden contactarme por WhatsApp, correo electrónico o teléfono — nuestro equipo está disponible las 24 horas (24/7)."
+      ]
+    }
+  ]
+}

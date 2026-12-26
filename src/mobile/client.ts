@@ -1,4 +1,5 @@
-export const mobile = location.pathname === '/mobile';
+export const offlineQuote = location.pathname === '/offline-quote.html';
+export const mobile = location.pathname === '/mobile'||offlineQuote;
 let accessCode = '';
 export function setMobileCode(value:string) { accessCode=value.trim(); }
 export async function mobileInvoke<T=unknown>(command:string,args:Record<string,unknown>={}):Promise<T> {

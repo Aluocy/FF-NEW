@@ -35,3 +35,7 @@ export function typography(value: unknown, legacy?: unknown): Typography {
 export const treatmentWeight = (t: Treatment) => t === 'bold' || t === 'boldItalic' ? 700 : 400;
 export const treatmentStyle = (t: Treatment): 'normal' | 'italic' => t === 'italic' || t === 'boldItalic' ? 'italic' : 'normal';
 export const faceCss = (face: Face) => ({fontFamily:face.font,fontSize:face.size+'px',lineHeight:face.spacing,fontWeight:treatmentWeight(face.treatment),fontStyle:treatmentStyle(face.treatment)});
+const copyStyleKey='chimon.quote.reply-copy-style';
+const copyDefault={font:'Arial, sans-serif',size:10.5};
+export function replyCopyStyle(){try{const v=object(JSON.parse(localStorage.getItem(copyStyleKey)||'null'));return {font:fonts.find(f=>f.value===v.font)?.value||copyDefault.font,size:typeof v.size==='number'&&v.size>=6&&v.size<=28?v.size:copyDefault.size}}catch{return {...copyDefault}}}
+export function saveReplyCopyStyle(value:{font:string;size:number}){localStorage.setItem(copyStyleKey,JSON.stringify(value))}

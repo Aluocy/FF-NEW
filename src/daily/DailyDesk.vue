@@ -23,6 +23,15 @@ const error = ref('');
 const status = ref('');
 const doneOpen = reactive<Record<Lane,boolean>>({company:false,home:false});
 const lastCompleted = ref<number|null>(null);
+const selecting=ref(false),selected=ref(new Set<number>()),confirmBatch=ref(false);
+function chooseNote(id:number){if(busy.value)return;if(selected.value.has(id))selected.value.delete(id);else selected.value.add(id);confirmBatch.value=false}
+function cancelSelection(){selecting.value=false;selected.value.clear();confirmBatch.value=false}
+async function batch(operation:'delete'|'complete'){
+  if(busy.value||!selected.value.size||operation==='delete'&&!confirmBatch.value)return;
+  const key=day.value,ids=[...selected.value];
+  const lanes=board.value?.notes.filter(n=>selected.value.has(n.id)).map(n=>n.lane)??[];
+  if(await mutate({kind:'batch',ids,operation})&&day.value===key){cancelSelection();if(operation==='complete')for(const lane of lanes)doneOpen[lane]=true}
+}
 const drafts = reactive<Record<string, Partial<Record<Lane, string>>>>({});
 const currentDrafts = computed(() => drafts[day.value]);
 const board = computed(() => loadedDay.value===day.value ? data.value : null);
@@ -38,6 +47,24 @@ const groups = computed(() => {
   for (const note of board.value?.notes??[]) bins[note.lane][note.done?'done':'pending'].push(note);
   return bins;
 });
+const dragging=ref(0),dropNote=ref(0),dropAfter=ref(false);
+let hold:ReturnType<typeof setTimeout>|undefined,holdAt:{x:number;y:number}|null=null;
+function reordering(e:PointerEvent){
+  if(e.button!==0||busy.value||selecting.value||(e.target as Element).closest('button,input,textarea,select,a')||e.pointerType==='touch'&&!(e.target as Element).closest('.daily-sort-grip'))return;
+  const card=(e.target as Element).closest<HTMLElement>('[data-note-id]');if(!card)return;
+  const id=Number(card.dataset.noteId),stack=e.currentTarget as HTMLElement;
+  resetDrag();holdAt={x:e.clientX,y:e.clientY};
+  hold=setTimeout(()=>{try{stack.setPointerCapture(e.pointerId)}catch{return}dragging.value=id;getSelection()?.removeAllRanges();},260);
+}
+function resetDrag(){if(hold!==undefined)clearTimeout(hold);hold=undefined;holdAt=null;dragging.value=0;dropNote.value=0;}
+function trackDrag(e:PointerEvent){
+  if(!dragging.value){if(holdAt&&Math.hypot(e.clientX-holdAt.x,e.clientY-holdAt.y)>6)resetDrag();return;}
+  const card=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-note-id]');
+  const id=Number(card?.dataset.noteId),source=board.value?.notes.find(n=>n.id===dragging.value),target=board.value?.notes.find(n=>n.id===id);
+  if(!card||!source||!target||id===source.id||source.lane!==target.lane||source.done!==target.done||source.pinned!==target.pinned){dropNote.value=0;return;}
+  const rect=card.getBoundingClientRect();dropNote.value=id;dropAfter.value=e.clientY>rect.top+rect.height/2;
+}
+function finishDrag(e:PointerEvent){const id=dragging.value,target=dropNote.value,after=dropAfter.value;resetDrag();if(e.type==='pointerup'&&id&&target)void mutate({kind:'reorder',id,target,after});}
 const selectedDate = computed(() => new Intl.DateTimeFormat(locale.value, {year:'numeric',month:'2-digit',day:'2-digit'}).format(localDate(day.value)));
 const weekday = computed(() => new Intl.DateTimeFormat(locale.value,{weekday:'long'}).format(localDate(day.value)));
 const previousLabel = computed(() => t(day.value===today.value ? '移到今天' : '移到这天'));
@@ -55,6 +82,7 @@ function syncToday() {
 function chooseDay(value:string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value<'0001-01-01' || dateKey(localDate(value))!==value) return;
   if (day.value!==value) {
+    cancelSelection();
     day.value=value;
     error.value='';
     status.value='';
@@ -91,7 +119,9 @@ async function load(quiet=false) {
     if (token!==sequence) return;
     data.value=result;
     loadedDay.value=key;
-    error.value='';
+    if(!quiet)error.value='';
+    const available=new Set(result.notes.map(note=>note.id));
+    for(const id of selected.value)if(!available.has(id)){selected.value.delete(id);confirmBatch.value=false}
   } catch (e) {
     if (!quiet&&token===sequence) error.value='读取便签失败：'+String(e);
   } finally {
@@ -119,6 +149,8 @@ async function mutate(action:Change) {
         case 'setPinned': status.value=action.pinned?'已置顶':'已取消置顶'; break;
         case 'moveForward': status.value=key; break;
         case 'delete': status.value='便签已删除'; break;
+        case 'reorder': status.value='便签顺序已保存'; break;
+        case 'batch': status.value=action.operation==='delete'?'所选便签已删除':'所选便签已完成'; break;
       }
     }
     await load();
@@ -165,6 +197,14 @@ onUnmounted(()=>{ if (timer!==undefined) window.clearInterval(timer); });
       <div v-if="error" class="daily-error" role="alert"><span>{{error}}</span><button type="button" class="btn subdued" :disabled="reading||busy" @click="load()">{{ t('重新读取') }}</button></div>
       <p v-if="!board&&reading" class="daily-state" role="status">{{ t('正在读取便签…') }}</p>
       <template v-if="board">
+        <div v-if="!mobile&&board.notes.length" class="daily-batch">
+          <button type="button" class="btn subdued" @click="selecting?cancelSelection():selecting=true">{{t(selecting?'取消多选':'多选便签')}}</button>
+          <template v-if="selecting"><span>{{t('已选 {count} 条',{count:selected.size})}}</span>
+            <button type="button" class="btn subdued" :disabled="busy||!selected.size||confirmBatch" @click="batch('complete')">{{t('批量完成')}}</button>
+            <template v-if="confirmBatch"><button type="button" class="btn subdued" :disabled="busy" @click="confirmBatch=false">{{t('取消')}}</button><button type="button" class="btn pink-outline" :disabled="busy||!selected.size" @click="batch('delete')">{{t('确认删除所选便签')}}</button></template>
+            <button v-else type="button" class="btn pink-outline" :disabled="busy||!selected.size" @click="confirmBatch=true">{{t('批量删除')}}</button>
+          </template>
+        </div>
         <div v-if="mobile" class="daily-dayline">
           <div><time :datetime="day">{{day}}</time><span>{{weekday}}</span><span v-if="day===today" class="daily-current-label">{{ t('今天') }}</span></div>
           <label v-if="board.recent.length" class="daily-recent">{{ t('最近记录') }} <select :aria-label="t('跳到最近记录')" @change="pickRecent"><option value="">{{ t('选择日期') }}</option><option v-for="entry in board.recent" :key="entry.day" :value="entry.day">{{entry.day}} · {{ t(entry.pending?'{count} 条待办':'{count} 条已完成',{count:entry.pending||entry.total}) }}</option></select>
@@ -187,13 +227,13 @@ onUnmounted(()=>{ if (timer!==undefined) window.clearInterval(timer); });
               <textarea dir="auto" :value="currentDrafts?.[lane.id]??''" :aria-label="t('新增{lane}便签内容',{lane:laneLabel(lane.id)})" :placeholder="t(lane.placeholder)" :maxlength="NOTE_LIMIT" rows="2" @input="setDraft(lane.id,($event.target as HTMLTextAreaElement).value)" @keydown.ctrl.enter.prevent="add(lane.id)" @keydown.meta.enter.prevent="add(lane.id)"/>
               <div><kbd :title="t('快捷添加')">Ctrl + Enter</kbd><button class="btn subdued" :disabled="busy||!currentDrafts?.[lane.id]?.trim()"><Plus :size="15" aria-hidden="true"/>{{ t('添加便签') }}</button></div>
             </form>
-            <div v-if="groups[lane.id].pending.length" class="daily-stack">
-              <NoteCard v-for="note in groups[lane.id].pending" :key="note.id" :note="note" :busy="busy" :mutate="mutate" :inline-complete="!mobile"/>
+            <div v-if="groups[lane.id].pending.length" class="daily-stack" @pointerdown="reordering" @pointermove="trackDrag" @pointerup="finishDrag" @pointercancel="finishDrag" @lostpointercapture="finishDrag">
+              <NoteCard :class="{'daily-dragging':dragging===note.id,'daily-drop-before':dropNote===note.id&&!dropAfter,'daily-drop-after':dropNote===note.id&&dropAfter}" v-for="note in groups[lane.id].pending" :key="note.id" :note="note" :busy="busy" :mutate="mutate" :inline-complete="!mobile" :selecting="selecting" :selected="selected.has(note.id)" @select="chooseNote"/>
             </div>
             <p v-else class="daily-empty">{{groups[lane.id].done.length?t('待办已清空。'):t('这天还没有待办。')}}</p>
             <details v-if="groups[lane.id].done.length" :key="day" class="daily-done" :open="!mobile&&doneOpen[lane.id]" @toggle="!mobile&&(doneOpen[lane.id]=($event.target as HTMLDetailsElement).open)">
               <summary>{{ t('已完成') }} <span>{{ t('{count} 条',{count:groups[lane.id].done.length}) }}</span></summary>
-              <div class="daily-stack"><NoteCard v-for="note in groups[lane.id].done" :key="note.id" :note="note" :busy="busy" :mutate="mutate" :inline-complete="!mobile" :completion-flash="!mobile&&lastCompleted===note.id"/></div>
+              <div class="daily-stack" @pointerdown="reordering" @pointermove="trackDrag" @pointerup="finishDrag" @pointercancel="finishDrag" @lostpointercapture="finishDrag"><NoteCard :class="{'daily-dragging':dragging===note.id,'daily-drop-before':dropNote===note.id&&!dropAfter,'daily-drop-after':dropNote===note.id&&dropAfter}" v-for="note in groups[lane.id].done" :key="note.id" :note="note" :busy="busy" :mutate="mutate" :inline-complete="!mobile" :completion-flash="!mobile&&lastCompleted===note.id" :selecting="selecting" :selected="selected.has(note.id)" @select="chooseNote"/></div>
             </details>
           </section>
         </div>

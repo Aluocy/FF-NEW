@@ -7,6 +7,7 @@ export type Note = {
   text: string;
   done: boolean;
   pinned: boolean;
+  updatedAt?: number;
 };
 
 export type Board = {
@@ -22,7 +23,9 @@ export type Change =
   | { kind: 'setDone'; id: number; done: boolean }
   | { kind: 'setPinned'; id: number; pinned: boolean }
   | { kind: 'moveForward'; id: number; day: string }
-  | { kind: 'delete'; id: number };
+  | { kind: 'delete'; id: number }
+  | { kind: 'reorder'; id:number; target:number; after:boolean }
+  | { kind:'batch'; ids:number[]; operation:'delete'|'complete' };
 
 export const NOTE_LIMIT = 2_000;
 

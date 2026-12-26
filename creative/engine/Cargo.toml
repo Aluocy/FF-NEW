@@ -1,0 +1,17 @@
+[package]
+name = "engine"
+edition = "2024"
+exclude = ["tests/*"]
+
+[dependencies]
+anchor = { path = "../anchor" }
+serde = { path = "../anchor/packages/serde" }
+serde_json = "1.0"
+
+[features]
+default = []
+cloud = ["anchor/async"]
+
+[dev-dependencies]
+mockall = "0.13"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

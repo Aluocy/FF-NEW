@@ -1,0 +1,100 @@
+{
+  "_comment": "示例配置。base_dir 必填：可直接改这里，或用 --base-dir 覆盖。先跑 --dry-run 验证，再正式生成。完整字段说明见 references/workflow.md。",
+  "base_dir": "",
+  "country_cn": "示例",
+  "prefix": "示例开发",
+  "out_dir": "示例自动化",
+  "doc_folder": "开发-示例",
+  "xlsx_name": "示例开发标题.xlsx",
+  "sheet_title": "示例开发标题",
+  "style_doc": "",
+  "template_doc": "",
+  "language": {
+    "russian": false,
+    "telegram_first": false,
+    "greeting": "Dear Partner,"
+  },
+  "code_cleanup": {
+    "enabled": true,
+    "keep_phrases": [
+      "Beijing, Tianjin, Shanghai and Shenzhen"
+    ]
+  },
+  "validation": {
+    "diversity": {"enabled": false, "_reason": "2 篇示例配置，仅演示字段；正式批次必须 enabled:true"},
+    "required": [
+      "\\bCZ\\b",
+      "\\bSZX\\b",
+      "\\bSGN\\b",
+      "\\bHAN\\b",
+      "\\bVZ\\b",
+      "\\bCTU\\b",
+      "\\bBKK\\b",
+      "\\bOZ\\b",
+      "\\bICN\\b",
+      "\\bCAN\\b",
+      "\\bPEK\\b",
+      "Vietnam",
+      "import",
+      "export",
+      "2011",
+      "SINOPEC",
+      "TEBA",
+      "CRRC",
+      "www\\.chimon\\.com\\.cn",
+      "24/7"
+    ],
+    "banned": [
+      "\\[country",
+      "\\[airline",
+      "into the CIS",
+      "non-stop"
+    ],
+    "full_names": [
+      "Ho Chi Minh City",
+      "Hanoi",
+      "Chengdu",
+      "Bangkok",
+      "Guangzhou",
+      "Incheon"
+    ],
+    "min_paragraphs": 5,
+    "bilingual_unique": [
+      {
+        "keep": "soy Zeya, de CHIMON",
+        "drop": "This is Zeya from CHIMON"
+      }
+    ],
+    "extra_regex_fail": []
+  },
+  "letters": [
+    {
+      "title": "Chimon Vietnam Air Freight — CZ Direct SZX to SGN and HAN",
+      "paragraphs": [
+        "Dear Partner,",
+        "",
+        "Good day. This is Zeya from CHIMON International Logistics Co., Ltd, a competitive international logistics company founded in 2011, with branches in four first-tier cities in China: Beijing, Tianjin, Shanghai and Shenzhen.",
+        "",
+        "We specialize in the Vietnam market for air freight ex-China, both import and export, and we cover it two ways: Direct — CZ narrow-body services from Shenzhen (SZX) into Ho Chi Minh City (SGN) and Hanoi (HAN); Connecting — a daily first leg on VZ ex-Chengdu (CTU) via Bangkok (BKK), and OZ ex-Guangzhou (CAN), Shenzhen (SZX) and Beijing (PEK) via Incheon (ICN), feeding SGN, HAN, the rest of Vietnam and the wider Southeast Asia network.",
+        "",
+        "These lane relationships give us priority space and better rates even in peak season. We currently serve several Fortune 500 companies, including SINOPEC, TEBA and CRRC, offering end-to-end solutions for export/import cargo.",
+        "",
+        "More info: www.chimon.com.cn. Please feel free to contact me by email, WhatsApp or phone — our team is available around the clock (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon — A Second Partner for Your Vietnam Air Freight",
+      "paragraphs": [
+        "Dear Partner,",
+        "",
+        "Good day! This is Zeya from CHIMON International Logistics, founded in 2011 with branches in Beijing, Tianjin, Shanghai and Shenzhen.",
+        "",
+        "China–Vietnam air, both ways, import and export: CZ direct SZX–SGN/HAN on narrow-body aircraft; a daily VZ first leg ex-CTU via BKK; OZ ex-CAN/SZX/PEK via ICN for SGN, HAN, the rest of Vietnam and the wider SE Asia network.",
+        "",
+        "We serve several Fortune 500 companies, including SINOPEC, TEBA and CRRC, with end-to-end solutions for export/import cargo. More info: www.chimon.com.cn",
+        "",
+        "If a second partner for rate comparison would be useful, please reach me by email, WhatsApp or phone — our team is available around the clock (24/7)."
+      ]
+    }
+  ]
+}

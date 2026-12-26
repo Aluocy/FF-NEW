@@ -101,8 +101,12 @@ impl Catalog {
 
 pub async fn list() -> Result<Vec<String>> {
     let key = key()?.ok_or_else(|| "请先保存 API Key。".to_string())?;
+    compatible_catalog(BASE_URL, &key).await
+}
+
+pub(crate) async fn compatible_catalog(base: &str, key: &str) -> Result<Vec<String>> {
     let res = client(Duration::from_secs(20))?
-        .get(format!("{BASE_URL}/models"))
+        .get(format!("{}/models",base.trim_end_matches('/')))
         .bearer_auth(key)
         .send()
         .await
@@ -123,6 +127,16 @@ pub async fn list() -> Result<Vec<String>> {
     Ok(catalog.model_ids())
 }
 
+pub(crate) async fn compatible_probe(base: &str, key: &str, model: &str) -> Result<()> {
+    if !valid_model_id(model) { return Err("请先保存要测试的模型。".into()); }
+    let mut endpoint=reqwest::Url::parse(&format!("{}/models",base.trim_end_matches('/'))).map_err(|_|"服务地址无效")?;
+    endpoint.path_segments_mut().map_err(|_|"服务地址无效")?.push(model);
+    let response=client(Duration::from_secs(20))?.get(endpoint).bearer_auth(key).send().await.map_err(|_|"测试连接超时或网络异常。")?;
+    if response.status().is_success(){return Ok(());}
+    let models=compatible_catalog(base,key).await?;
+    if models.iter().any(|id|id==model){Ok(())}else{Err("Key 可以连接，但服务未返回所选模型，请检查模型 ID 或服务商权限。".into())}
+}
+
 async fn response(
     model: &str,
     instructions: &str,
@@ -130,13 +144,24 @@ async fn response(
     max: u32,
     structured: bool,
 ) -> std::result::Result<String, ModelError> {
+    let format=structured.then(|| json!({"type":"json_schema","name":"outreach_letter","strict":true,"schema":{"type":"object","additionalProperties":false,"properties":{"body":{"type":"string"},"subject":{"type":"string"}},"required":["body","subject"]}}));
+    response_with_format(model,instructions,input,max,format).await
+}
+
+async fn response_with_format(
+    model: &str,
+    instructions: &str,
+    input: &str,
+    max: u32,
+    format: Option<Value>,
+) -> std::result::Result<String, ModelError> {
     let key = key()
         .map_err(|e| issue(&e, true))?
         .ok_or_else(|| issue("请先在设置中填写 API Key", true))?;
     let client = client(Duration::from_secs(105)).map_err(|e| issue(&e, true))?;
     let mut payload = json!({"model":model,"reasoning":{"effort":REASONING},"instructions":instructions,"input": input,"max_output_tokens":max,"store":false});
-    if structured {
-        payload["text"] = json!({"format":{"type":"json_schema","name":"outreach_letter","strict":true,"schema":{"type":"object","additionalProperties":false,"properties":{"body":{"type":"string"},"subject":{"type":"string"}},"required":["body","subject"]}}});
+    if let Some(format)=format {
+        payload["text"] = json!({"format":format});
     }
     let r = client
         .post(format!("{BASE_URL}/responses"))
@@ -184,6 +209,19 @@ async fn response(
         return Err(issue("模型未返回完整正文。", false));
     }
     Ok(text)
+}
+
+pub(crate) async fn skill_batch_json(model:&str,instructions:&str,input:&str,max:u32,icebreaker:bool)->Result<Value>{
+    let item = if icebreaker {
+        json!({"type":"object","additionalProperties":false,"properties":{"message":{"type":"string"},"cn":{"type":"string"},"words":{"type":"string"},"grammar":{"type":"string"}},"required":["message","cn","words","grammar"]})
+    } else {
+        json!({"type":"object","additionalProperties":false,"properties":{"title":{"type":"string"},"paragraphs":{"type":"array","items":{"type":"string"}}},"required":["title","paragraphs"]})
+    };
+    let schema=json!({"type":"json_schema","name":"chimon_batch_drafts","strict":true,"schema":{"type":"object","additionalProperties":false,"properties":{"items":{"type":"array","items":item}},"required":["items"]}});
+    let raw=response_with_format(model,instructions,input,max,Some(schema)).await.map_err(|e|e.text)?;
+    let output:Value=serde_json::from_str(&raw).map_err(|_|"模型未返回可读的批次文案。".to_string())?;
+    if !output["items"].is_array(){return Err("模型没有返回文案列表。".into());}
+    Ok(output["items"].clone())
 }
 pub async fn test(model: &str) -> Result<()> {
     let v = response(

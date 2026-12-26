@@ -70,6 +70,11 @@
 商务回复原文|Commercial reply|Resposta comercial|Respuesta comercial|Ответ коммерческого отдела|کمرشل جواب|Коммерциялық бөлім жауабы|رد القسم التجاري
 卡车回复原文|Trucking reply|Resposta da transportadora|Respuesta del transportista|Ответ автоперевозчика|ٹرک کا جواب|Автотасымалдаушы жауабы|رد شركة النقل
 客户报价回复|Customer quote reply|Cotação para o cliente|Presupuesto al cliente|Ставка для клиента|کلائنٹ کے لیے نرخ|Клиентке баға ұсынысы|عرض السعر للعميل|Cotización al cliente
+新增客户报价回复|Add customer quote reply
+暂无客户报价回复，点击 + 添加。|No quote replies yet. Select + to add one.
+无历史保存时间|No historical save time
+尚未保存|Not saved yet
+每条询盘最多保存 100 条客户报价回复。|Each inquiry can have up to 100 quote replies.
 请先在电脑测试版创建询盘管理员账号|Create an inquiry administrator in the Windows test app first.
 使用电脑测试版的询盘账号|Use your Windows test inquiry account.
 按收件时间分组|Group by receipt date
@@ -240,3 +245,19 @@ Consolas / 微软雅黑|Consolas / Microsoft YaHei
 缩放比例|Scale|Escala|Escala|Масштаб|تناسب|Масштаб|المقياس
 缩放比例（%）|Scale (%)|Escala (%)|Escala (%)|Масштаб (%)|تناسب (%)|Масштаб (%)|المقياس (%)
 字号（px）|Font size (px)|Tamanho da fonte (px)|Tamaño de fuente (px)|Размер шрифта (px)|فونٹ کا سائز (px)|Қаріп өлшемі (px)|حجم الخط (px)
+展开便笺|Expand note
+收成标题条|Collapse to title bar
+供应商预报价明细|Supplier estimates
+预报价仅供内部参考，不会带入正式报价、供应商与航线或客户回复。|Estimates are for internal reference and do not appear in formal quotes, the supplier directory, or customer replies.
+搜索回复模板|Search reply templates
+模板名称或关键词|Template name or keyword
+没有匹配的回复模板|No matching reply templates
+在模板管理添加并保存后，自建模板会出现在这里。|Templates you save in Template Management appear here.
+点击填写便笺|Click to edit the note
+国家名称语言|Country name language
+跟随界面语言|Follow interface language
+地球仪缩放|Globe zoom
+正在保存资料，完成后将关闭工作台…|Saving your work before closing…
+等待保存超时，工作台仍然打开。请检查提示后重试关闭。|Saving timed out. The workbench is still open. Check the message and try closing again.
+请先保存并收回旧开发版的悬浮便笺，再关闭工作台。|Save and close the older development build's floating notes before closing the workbench.
+悬停查看国家 · 拖动或用方向键旋转 · 滚轮或 Ctrl +／− 缩放 · Esc 关闭|Hover for country names · Drag or use the arrow keys to rotate · Scroll or use Ctrl +/− to zoom · Esc to close

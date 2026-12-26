@@ -1,0 +1,74 @@
+{
+  "base_dir": "",
+  "country_cn": "韩国",
+  "prefix": "韩国(短)直客开发",
+  "out_dir": "韩国(短)直客自动化",
+  "doc_folder": "开发-韩国(短)直客",
+  "xlsx_name": "韩国(短)直客开发标题.xlsx",
+  "sheet_title": "韩国(短)直客开发标题",
+  "style_doc": "C:/Users/2/.workbuddy/skills/dev-letter-short/assets/style_base.docx",
+  "validation": {
+    "required": [
+      "\\bICN\\b",
+      "\\bWE\\b",
+      "D2",
+      "D3",
+      "D5",
+      "D6",
+      "www\\.chimon\\.com\\.cn",
+      "JC ID: 158928",
+      "Here's Zeya from CHIMON \\(www\\.chimon\\.com\\.cn\\)",
+      "\\bquotation\\b",
+      "JC ID: 158928"
+    ],
+    "banned": [
+      "Best regards",
+      "founded in 2011",
+      "SINOPEC",
+      "\\b24/7\\b",
+      "\\[country",
+      "\\[airline",
+      "\\bguaranteed\\b",
+      "\\bdirect flight\\b",
+      "see www\\.chimon\\.com\\.cn",
+      "Website: www",
+      "Learn more at www",
+      "Details at www",
+      "Details: www",
+      "Routing details at www",
+      "Full details at www",
+      "Full routing at www",
+      "Visit www",
+      "More at www"
+    ],
+    "min_paragraphs": 2,
+    "short": {
+      "min_words": 30,
+      "max_words": 100,
+      "max_paragraphs": 2
+    },
+    "diversity": {
+      "enabled": true,
+      "max_similarity": 0.85,
+      "max_shared_ratio": 0.35,
+      "min_unique_paragraphs": 1,
+      "shared_threshold": 0.8
+    }
+  },
+  "letters": [
+    {
+      "title": "WE to ICN - the D2, D3, D5 and D6 pattern",
+      "paragraphs": [
+        "Dear {{name}},",
+        "WE flies into ICN on D2, D3, D5 and D6 each week. If your Korea cargo needs another option, this rotation is worth a look. JC ID: 158928. For the routing details, please share some cargo with me and I'll give you a quotation for reference. Here's Zeya from CHIMON (www.chimon.com.cn)."
+      ]
+    },
+    {
+      "title": "Four weekly ICN departures on WE - a clear alternative",
+      "paragraphs": [
+        "Dear {{name}},",
+        "Four ICN departures a week, on D2 / D3 / D5 / D6, all on WE. We can set your next shipment against that schedule and confirm the fit. JC ID: 158928. If you share your cargo details, I'll work out the routing and send a quotation for your reference. Here's Zeya from CHIMON (www.chimon.com.cn)."
+      ]
+    }
+  ]
+}

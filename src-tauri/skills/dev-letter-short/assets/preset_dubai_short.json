@@ -1,0 +1,134 @@
+{
+  "base_dir": "",
+  "country_cn": "迪拜",
+  "prefix": "迪拜(短)直客开发",
+  "out_dir": "迪拜(短)直客自动化",
+  "doc_folder": "开发-迪拜(短)直客",
+  "xlsx_name": "迪拜(短)直客开发标题.xlsx",
+  "sheet_title": "迪拜(短)直客开发标题",
+  "style_doc": "C:/Users/2/.workbuddy/skills/dev-letter-short/assets/style_base.docx",
+  "validation": {
+    "required": [
+      "\\bDXB\\b",
+      "\\bALA\\b",
+      "\\bFS\\b",
+      "\\bCKG\\b",
+      "\\bXIY\\b",
+      "\\bYIN\\b",
+      "\\bKC\\b",
+      "\\bFZ\\b",
+      "4\\.23 USD/KGS",
+      "www\\.chimon\\.com\\.cn",
+      "JC ID: 158928",
+      "Here's Zeya from CHIMON \\(www\\.chimon\\.com\\.cn\\)",
+      "\\bquotation\\b",
+      "JC ID: 158928"
+    ],
+    "banned": [
+      "Best regards",
+      "founded in 2011",
+      "SINOPEC",
+      "\\b24/7\\b",
+      "\\[country",
+      "\\[airline",
+      "\\bguaranteed\\b",
+      "\\bdirect flight\\b",
+      "see www\\.chimon\\.com\\.cn",
+      "Website: www",
+      "Learn more at www",
+      "Details at www",
+      "Details: www",
+      "Routing details at www",
+      "Full details at www",
+      "Full routing at www",
+      "Visit www",
+      "More at www"
+    ],
+    "min_paragraphs": 2,
+    "short": {
+      "min_words": 30,
+      "max_words": 100,
+      "max_paragraphs": 2
+    },
+    "diversity": {
+      "enabled": true,
+      "max_similarity": 0.85,
+      "max_shared_ratio": 0.35,
+      "min_unique_paragraphs": 1,
+      "shared_threshold": 0.8
+    }
+  },
+  "letters": [
+    {
+      "title": "CKG, XIY and YIN to DXB - the ALA handover",
+      "paragraphs": [
+        "Dear {{name}},",
+        "Cargo is accepted at CKG, XIY and YIN, trucked to ALA, then handed to FS for the KC or FZ leg into DXB. YIN loose cargo starts at 4.23 USD/KGS on a tonnage basis. JC ID: 158928. For the routing details, please share some cargo with me and I'll give you a quotation for reference. Here's Zeya from CHIMON (www.chimon.com.cn)."
+      ]
+    },
+    {
+      "title": "FS into KC or FZ - the DXB last leg explained",
+      "paragraphs": [
+        "Dear {{name}},",
+        "The DXB lane runs CKG / XIY / YIN to ALA, where FS connects the shipment to KC or FZ. For loose cargo handed over at YIN, the tonnage rate opens at 4.23 USD/KGS. JC ID: 158928. If you share your cargo details, I'll work out the routing and send a quotation for your reference. Here's Zeya from CHIMON (www.chimon.com.cn)."
+      ]
+    },
+    {
+      "title": "YIN loose cargo at 4.23 USD per KGS - tonnage terms",
+      "paragraphs": [
+        "Dear {{name}},",
+        "FS takes over at ALA and links your cargo to KC or FZ for the final leg into DXB. Acceptance is at CKG, XIY or YIN, and YIN loose cargo is quoted from 4.23 USD/KGS. JC ID: 158928. Send me the cargo information and I'll reply with routing options and a quotation for reference. Here's Zeya from CHIMON (www.chimon.com.cn)."
+      ]
+    },
+    {
+      "title": "DXB via ALA - how your cargo moves end to end",
+      "paragraphs": [
+        "Dear {{name}},",
+        "Loose cargo out of YIN starts at 4.23 USD/KGS at tonnage level. From CKG or XIY the goods truck to ALA; FS then passes them to KC or FZ for DXB. JC ID: 158928. For exact routing details and a reference quotation, just let me know what cargo you have. Here's Zeya from CHIMON (www.chimon.com.cn)."
+      ]
+    },
+    {
+      "title": "CKG and XIY acceptance - trucked to ALA for DXB",
+      "paragraphs": [
+        "Dear {{name}},",
+        "One path into DXB: CKG, XIY or YIN to ALA by truck, then FS with KC or FZ on the last leg. YIN loose cargo is priced from 4.23 USD/KGS. JC ID: 158928. Share a few cargo details with me and I'll come back with the routing and a quotation for reference. Here's Zeya from CHIMON (www.chimon.com.cn)."
+      ]
+    },
+    {
+      "title": "Loose cargo into DXB - what the YIN rate covers",
+      "paragraphs": [
+        "Dear {{name}},",
+        "At ALA, FS receives cargo from CKG, XIY and YIN and connects it to KC or FZ for DXB. YIN loose cargo begins at 4.23 USD/KGS on a tonnage basis. JC ID: 158928. For routing details, pass me your cargo information and I'll prepare a quotation for your reference. Here's Zeya from CHIMON (www.chimon.com.cn)."
+      ]
+    },
+    {
+      "title": "Two carriers into DXB - FS connects to KC or FZ",
+      "paragraphs": [
+        "Dear {{name}},",
+        "If loose cargo is your volume, YIN is the acceptance point and 4.23 USD/KGS the starting tonnage rate. CKG and XIY are accepted too. The route runs ALA, with FS linking to KC or FZ into DXB. JC ID: 158928. Let me have your cargo details and I'll return the routing together with a quotation for reference. Here's Zeya from CHIMON (www.chimon.com.cn)."
+      ]
+    },
+    {
+      "title": "The ALA transfer - keeping the DXB plan on track",
+      "paragraphs": [
+        "Dear {{name}},",
+        "CKG and XIY cargo travels by truck to ALA; FS hands it to KC or FZ for DXB. At YIN, loose cargo opens at 4.23 USD/KGS. JC ID: 158928. To get routing details and a reference quotation, simply share the cargo with me. Here's Zeya from CHIMON (www.chimon.com.cn)."
+      ]
+    },
+    {
+      "title": "YIN tonnage rate - 4.23 USD per KGS to DXB",
+      "paragraphs": [
+        "Dear {{name}},",
+        "DXB via ALA is straightforward: CKG, XIY or YIN acceptance, FS handover, then KC or FZ. YIN loose cargo starts at 4.23 USD/KGS. JC ID: 158928. Give me the cargo details and I'll confirm the routing and give you a quotation for reference. Here's Zeya from CHIMON (www.chimon.com.cn)."
+      ]
+    },
+    {
+      "title": "From CKG, XIY or YIN - one path into DXB",
+      "paragraphs": [
+        "Dear {{name}},",
+        "From YIN, loose cargo into DXB starts at 4.23 USD/KGS at tonnage level. Cargo from CKG and XIY also trucks to ALA, where FS connects it to KC or FZ. JC ID: 158928. For routing details, share your cargo with me and I'll send back a quotation as a reference. Here's Zeya from CHIMON (www.chimon.com.cn)."
+      ]
+    }
+  ],
+  "_comment": "pass --base-dir to choose the output root"
+}

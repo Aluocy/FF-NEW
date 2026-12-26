@@ -1,0 +1,11 @@
+D:\FF\email-test\creative\cloud\target\debug\deps\fragile-f3b0e1533621e3e8.d: C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\fragile-2.1.0\src\lib.rs C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\fragile-2.1.0\src\errors.rs C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\fragile-2.1.0\src\fragile.rs C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\fragile-2.1.0\src\registry.rs C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\fragile-2.1.0\src\semisticky.rs C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\fragile-2.1.0\src\sticky.rs C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\fragile-2.1.0\src\futures.rs
+
+D:\FF\email-test\creative\cloud\target\debug\deps\libfragile-f3b0e1533621e3e8.rmeta: C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\fragile-2.1.0\src\lib.rs C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\fragile-2.1.0\src\errors.rs C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\fragile-2.1.0\src\fragile.rs C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\fragile-2.1.0\src\registry.rs C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\fragile-2.1.0\src\semisticky.rs C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\fragile-2.1.0\src\sticky.rs C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\fragile-2.1.0\src\futures.rs
+
+C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\fragile-2.1.0\src\lib.rs:
+C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\fragile-2.1.0\src\errors.rs:
+C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\fragile-2.1.0\src\fragile.rs:
+C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\fragile-2.1.0\src\registry.rs:
+C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\fragile-2.1.0\src\semisticky.rs:
+C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\fragile-2.1.0\src\sticky.rs:
+C:\Users\AALuc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\fragile-2.1.0\src\futures.rs:

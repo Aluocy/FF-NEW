@@ -1,0 +1,10 @@
+[package]
+name = "wasm-bindgen"
+edition = "2024"
+version = "0.2.105"
+
+[dependencies]
+wasm-bindgen = { version = "0.2.105" }
+
+[lib]
+path = "lib.rs"

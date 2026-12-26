@@ -59,8 +59,18 @@ html[data-desktop-ui][data-fixed-input-size] :is(
 .brand-notes:hover { box-shadow: 0 0 0 1px #986582; }
 .brand-notes[aria-current="page"] { box-shadow: 0 0 0 1px var(--pink), 0 2px 0 var(--pink); }
 .brand-notes:active img { opacity: .8; }
+.brand-notes .brand-logo-light { display:none; }
+html[data-theme='light'] .brand-notes .brand-logo-light { display:block; }
+html[data-theme='light'] .brand-notes .brand-logo-dark { display:none; }
+html[data-theme='light'] .brand-notes { background:transparent; border:0; box-shadow:none; }
+html[data-theme='light'] .brand-notes[aria-current='page'] { box-shadow:0 2px 0 #ad638b; }
+.outreach-switch { display:flex; align-items:end; gap:4px; margin-bottom:0; border-bottom:1px solid var(--ui-lip); }
+.outreach-switch button { padding:8px 15px; margin-bottom:-1px; border:1px solid transparent; background:transparent; color:var(--muted); border-radius:6px 6px 0 0; }
+.outreach-switch button[aria-current='page'] { font-weight:700; background:var(--ui-paper); color:var(--ui-highlight); border-color:var(--ui-lip) var(--ui-lip) var(--ui-paper); box-shadow:inset 0 2px var(--pink); z-index:1; }
+.outreach-switch + :is(.hero,.skill-library,.skill-area) { margin-top:0; border-start-start-radius:0; }
 .brand .brand-hint { letter-spacing: 0; color: #d5bacd; font-size: calc(10px * var(--ui-type-scale,1)); line-height: 1.35; }
 .nav-label { padding-inline: 8px; }
+.recent-label .recent-count { display:inline; color:var(--muted); letter-spacing:0; }
 .side-system { border-color: var(--ui-edge); }
 .sidebar .side-foot { border-color: var(--ui-edge); }
 .top {
@@ -326,3 +336,6 @@ html[dir="rtl"] .shell :is(.nav-arrow,.top .lucide-chevron-right) { transform: s
   :is(.shell, .quote-float) button, .start-option { transition: none; }
   :is(.shell, .quote-float) button:active:not(:disabled) { transform: none; }
 }
+.top .top-tools :is(.connection,.theme-toggle,.language-switcher) { min-height:30px; border:1px solid var(--ui-lip); border-radius:var(--ui-corner); background:var(--ui-paper); box-shadow:var(--ui-bevel); }
+.workspace .workspace-backdrop { opacity:1; mask-image:none; }
+.workspace-backdrop .outreach-mark { position:relative; opacity:var(--workspace-route-opacity,.72); pointer-events:none; mask-image:radial-gradient(ellipse at 65% 51%,#000 38%,#000b 64%,transparent 94%); }

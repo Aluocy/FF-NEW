@@ -178,8 +178,8 @@ def preview_export(store, index, request):
                 revision=payload_revision(payload))
 
 
-def dispatch(root, request):
-    store = Store(root)
+def dispatch(root, request, archive_root=None):
+    store = Store(root, archive_root)
     kind = request['kind']
     if kind == 'doctor':
         return dict(version=VERSION, python=sys.version.split()[0], dataRoot=str(store.base))
@@ -222,6 +222,11 @@ def dispatch(root, request):
         return dict(overview=describe(store,index), companies=valid, known=known)
     elif kind == 'companyList':
         return company_list(store, index, request)
+    elif kind == 'skillRows':
+        country, snapshots = selected_country(store, index, request)
+        payload = workbook_payload(snapshots, country)
+        return dict(country=country_name(country), key=request['profile'] + '/' + request['country'],
+                    headers=HEADERS, rows=[[row.get(h, '') for h in HEADERS] for row in payload['rows']])
     elif kind == 'previewExport':
         return preview_export(store, index, request)
     elif kind == 'export':
@@ -246,7 +251,7 @@ if __name__ == '__main__':
             from collection import run
             result = {'value': run(root, request, Path(sys.argv[3]))}
         else:
-            result = {'value': dispatch(root, request)}
+            result = {'value': dispatch(root, request, sys.argv[2] if len(sys.argv) == 3 else None)}
     except LocalError as e:
         result = {'error': str(e).replace('请先选菜单 7 新建或切换本机档案。', '请先新建或切换资料夹。').replace('本机档案', '资料夹').replace('档案', '资料夹')}
     except (OSError, ValueError, TypeError, KeyError, AttributeError, csv.Error):

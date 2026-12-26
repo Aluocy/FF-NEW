@@ -1,0 +1,8 @@
+[package]
+name = "api"
+version = "0.2.0"
+edition = "2024"
+[dependencies]
+runtime.workspace = true
+tokio.workspace = true
+anyhow.workspace = true

@@ -1,14 +1,17 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod bridge;
 mod channel;
+mod creative;
 mod daily;
 mod db;
 mod jc_local;
+mod mail_archive;
 #[cfg(debug_assertions)]
 mod mobile_test;
 mod model;
 mod power;
 mod quote;
+mod skills;
 mod workbook;
 mod writing;
 
@@ -102,6 +105,33 @@ fn lifecycle(dir: &Path, event: &str) {
         let _ = writeln!(log, "{epoch} pid={} {event}", std::process::id());
     }
 }
+fn desktop_start_error(dir: &Path, build: &str, phase: &str, error: impl std::fmt::Display) {
+    let message = format!("{build} startup-failed ({phase}): {error}");
+    lifecycle(dir, &message.replace(['\r', '\n'], " "));
+    eprintln!("{message}");
+}
+
+// Keep the alternate renderer profile separate from both the original profile and the databases.
+#[derive(Default)]
+struct DesktopWebviewProfile(std::sync::OnceLock<PathBuf>);
+
+fn webview_profile<'a>(
+    app: &tauri::AppHandle,
+    builder: tauri::WebviewWindowBuilder<'a, tauri::Wry, tauri::AppHandle>,
+) -> tauri::WebviewWindowBuilder<'a, tauri::Wry, tauri::AppHandle> {
+    match app.state::<DesktopWebviewProfile>().0.get() {
+        Some(path) => builder.data_directory(path.clone()),
+        None => builder,
+    }
+}
+
+#[cfg(windows)]
+fn select_repair_profile(app: &tauri::AppHandle, root: &Path) -> Result<()> {
+    let path = root.join("WebViewRecovery");
+    std::fs::create_dir_all(&path).map_err(err)?;
+    let _ = app.state::<DesktopWebviewProfile>().0.set(path);
+    Ok(())
+}
 #[cfg(test)]
 thread_local! {
     static TEST_HOME: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
@@ -147,6 +177,30 @@ async fn save_concurrency(value: usize) -> Result<()> {
     blocking(move || db::set_concurrency(value)).await
 }
 #[tauri::command]
+async fn quote_number_settings(prefix: Option<String>, next: Option<i64>) -> Result<serde_json::Value> {
+    blocking(move || quote::store::number_settings(prefix.as_deref(), next)).await
+}
+#[tauri::command]
+async fn quote_autosave_settings(window:tauri::WebviewWindow, app:tauri::AppHandle, seconds:Option<i64>)->Result<i64>{
+    if window.label()!="main" {return Err("请在主窗口设置自动保存".into());}
+    let value=blocking(move||quote::store::autosave_seconds(seconds)).await?;
+    if seconds.is_some(){let _=tauri::Emitter::emit(&app,"quote-autosave-seconds",value);}
+    Ok(value)
+}
+#[tauri::command]
+async fn finish_desktop_close(window: tauri::WebviewWindow, app: tauri::AppHandle) -> Result<()> {
+    if window.label()!="main" {return Err("请从主窗口退出".into());}
+    app.state::<mail_archive::Archive>().check_can_close()?;
+    app.state::<creative::Studio>().check_idle()?;
+    for label in ["creative", "creative-image"] {
+        if let Some(window) = app.get_webview_window(label) { let _ = window.destroy(); }
+    }
+    quote::close_all(&app);
+    window.destroy().map_err(err)?;
+    app.exit(0);
+    Ok(())
+}
+#[tauri::command]
 async fn save_lookup_protection(enabled: bool, threshold: u32) -> Result<()> {
     blocking(move || db::set_lookup_protection(enabled, threshold)).await
 }
@@ -167,8 +221,12 @@ async fn save_model(model: String) -> Result<()> {
     blocking(move || db::set_model(&model)).await
 }
 #[tauri::command]
-async fn test_model() -> Result<()> {
+async fn test_model(connection_only: Option<bool>) -> Result<()> {
     let selected = blocking(db::selected_model).await?;
+    if connection_only == Some(true) {
+        let key = blocking(model::key).await?.ok_or("请先保存 API Key。")?;
+        return model::compatible_probe(model::BASE_URL, &key, &selected).await;
+    }
     model::test(&selected).await
 }
 #[tauri::command]
@@ -400,8 +458,8 @@ async fn export_job(
     .await
 }
 #[tauri::command]
-async fn chrome_setup(app: tauri::AppHandle) -> Result<String> {
-    blocking(move || bridge::install(&app)).await
+async fn chrome_setup(app: tauri::AppHandle, browser: Option<String>) -> Result<String> {
+    blocking(move || bridge::install(&app,browser.as_deref().unwrap_or("chrome"))).await
 }
 
 struct Flight {
@@ -475,7 +533,7 @@ async fn process(app: tauri::AppHandle) {
     }
 }
 fn main() {
-    let context = tauri::generate_context!();
+    let mut context = tauri::generate_context!();
     Channel::initialize(&context.config().identifier);
     let channel = Channel::current();
     #[cfg(debug_assertions)]
@@ -502,48 +560,159 @@ fn main() {
         }
         return;
     }
-    let Ok(dir) = home() else {
-        return;
-    };
-    if std::fs::create_dir_all(&dir).is_err() {
-        return;
-    }
-    let Ok(lock) = open_desktop_lock(&dir) else {
-        return;
-    };
-    if lock.try_lock().is_err() {
+    let firefox_args:Vec<_>=std::env::args_os().skip(1).collect();
+    if let [path,id]=firefox_args.as_slice()
+        && id==bridge::firefox_id(channel)
+        && home().is_ok_and(|dir|Path::new(path).canonicalize().ok().zip(dir.join("firefox-host.json").canonicalize().ok()).is_some_and(|(a,b)|a==b)) {
+        bridge::serve();
         return;
     }
-    lifecycle(&dir, "desktop-start");
+    let dir = match home() {
+        Ok(dir) => dir,
+        Err(error) => { eprintln!("无法定位工作台资料目录：{error}"); return; }
+    };
+    if let Err(error) = std::fs::create_dir_all(&dir) {
+        eprintln!("无法准备工作台资料目录 {}：{error}", dir.display());
+        return;
+    }
+    let lock = match open_desktop_lock(&dir) {
+        Ok(lock) => lock,
+        Err(error) => { eprintln!("无法打开工作台运行锁 {}：{error}", dir.join("desktop.lock").display()); return; }
+    };
+    let mut attempts = 0;
+    loop {
+        match lock.try_lock() {
+            Ok(()) => break,
+            Err(std::fs::TryLockError::WouldBlock) if attempts < 20 => {
+                attempts += 1;
+                std::thread::sleep(std::time::Duration::from_millis(75));
+            }
+            Err(error) => {
+                desktop_start_error(&dir, context.config().identifier.as_str(), "desktop lock", error);
+                return;
+            }
+        }
+    }
+    let build = format!("{} {} {}", context.config().identifier,
+        context.config().version.as_deref().unwrap_or(env!("CARGO_PKG_VERSION")),
+        if cfg!(debug_assertions) { "debug" } else { "release" });
+    lifecycle(&dir, &format!("desktop-start: {build}"));
     let fallback = std::panic::take_hook();
     let panic_dir = dir.clone();
     std::panic::set_hook(Box::new(move |info| {
         lifecycle(&panic_dir, "rust-panic");
         fallback(info);
     }));
+    // Tauri's automatic window creation panics on a WebView initialization error.
+    // Use the same window configs in setup, where failures can end this launch normally.
+    let mut startup_windows = Vec::new();
+    for config in &mut context.config_mut().app.windows {
+        if config.create {
+            startup_windows.push(config.clone());
+            config.create = false;
+        }
+    }
+    let startup_dir = dir.clone();
+    let startup_build = build.clone();
+    #[cfg(windows)]
+    let repair_on_launch = std::env::args_os().skip(1).any(|arg| arg == "--repair-webview-profile");
+    #[cfg(windows)]
+    let default_profile = std::env::args_os().skip(1).any(|arg| arg == "--default-webview-profile");
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(DesktopWebviewProfile::default())
         .manage(quote::Windows::default())
+        .manage(mail_archive::Archive::default())
+        .manage(creative::Studio::default())
         .manage(Worker::default())
         .manage(power::KeepAwake::default())
         .setup(move |app| {
-            quote::store::initialize()
+            #[cfg(windows)]
+            let profile_root = app.path().app_local_data_dir().ok();
+            #[cfg(windows)]
+            let prefer_repair = profile_root.as_ref().is_some_and(|p| p.join("prefer-webview-recovery").is_file());
+            #[cfg(windows)]
+            if !default_profile && (repair_on_launch || prefer_repair)
+                && let Some(root) = &profile_root
+                && let Err(error) = select_repair_profile(app.handle(), root)
+            { lifecycle(&startup_dir, &format!("WebView recovery profile unavailable: {error}")); }
+            for config in &startup_windows {
+                let create = || tauri::WebviewWindowBuilder::from_config(app.handle(), config)
+                    .and_then(|builder| webview_profile(app.handle(), builder).build());
+                let window = create();
+                #[cfg(windows)]
+                let window = if let Err(error) = &window
+                    && error.to_string().to_ascii_uppercase().contains("0X8000FFFF")
+                    && let Some(root) = &profile_root
+                    && app.state::<DesktopWebviewProfile>().0.get().is_none()
+                    && std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_none()
+                {
+                    lifecycle(&startup_dir, "WebView profile failed with 0x8000FFFF; trying recovery profile");
+                    match select_repair_profile(app.handle(), root) {
+                        Ok(()) => create(),
+                        Err(error) => {
+                            lifecycle(&startup_dir, &format!("WebView recovery profile unavailable: {error}"));
+                            window
+                        }
+                    }
+                } else { window };
+                if let Err(error) = window {
+                    desktop_start_error(&startup_dir, &startup_build, "WebView initialization", error);
+                    app.handle().exit(1);
+                    return Ok(());
+                }
+            }
+            if app.state::<DesktopWebviewProfile>().0.get().is_some() {
+                lifecycle(&startup_dir, "WebView recovery profile active");
+            }
+            if let Err(error) = quote::store::initialize()
                 .and_then(|_| db::initialize())
-                .and_then(|_| db::recover())
-                .map_err(std::io::Error::other)?;
+                .and_then(|_| db::recover()) {
+                desktop_start_error(&startup_dir, &startup_build, "data initialization", error);
+                app.handle().exit(1);
+                return Ok(());
+            }
+            #[cfg(windows)]
+            if let Some(root) = &profile_root {
+                let marker = root.join("prefer-webview-recovery");
+                if app.state::<DesktopWebviewProfile>().0.get().is_some() {
+                    let _ = std::fs::write(marker, "recovery");
+                } else if default_profile {
+                    let _ = std::fs::remove_file(marker);
+                }
+            }
             #[cfg(debug_assertions)]
-            if smoke { quote::smoke(app.handle()).map_err(std::io::Error::other)?; }
+            if smoke && let Err(error) = quote::smoke(app.handle()) {
+                desktop_start_error(&startup_dir, &startup_build, "test fixture", error);
+                app.handle().exit(1);
+                return Ok(());
+            }
             app.state::<Worker>().0.store(true, Ordering::Relaxed);
             tauri::async_runtime::spawn(process(app.handle().clone()));
+            lifecycle(&startup_dir, "desktop-ready");
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             save_outreach_html,
+            skills::skill_workbench,
             jc_local::jc_local,
+            mail_archive::mail_archive,
             daily::daily_board,
             daily::daily_change,
             quote::quote_api,
             settings,
+            quote_number_settings,
+            quote_autosave_settings,
+            jc_local::storage_locations,
+            quote::ai::quote_model_settings,
+            quote::ai::quote_model_connection,
+            quote::clipboard::quote_clipboard_image,
+            finish_desktop_close,
+            creative::creative_open,
+            creative::creative_providers,
+            creative::creative_export,
+            creative::creative_import,
+            creative::creative_settings,
             save_key,
             save_concurrency,
             save_lookup_protection,
@@ -587,8 +756,11 @@ fn main() {
             tauri::RunEvent::WindowEvent {
                 label, event: tauri::WindowEvent::CloseRequested { .. }, ..
             } => {
-                if label == "main" { quote::close_all(app); }
-                lifecycle(&dir, "window-close-requested");
+                if label == "main" { lifecycle(&dir, "window-close-requested"); }
+            },
+            tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } => {
+                quote::window_destroyed(app, &label);
+                if label == "main" { app.exit(0); }
             },
             // Invalidate outstanding attempts before exiting. The lock remains held
             // until process exit, and the bridge can never lease a paused job.
@@ -604,12 +776,16 @@ fn main() {
                     }
                 }
             }
-            tauri::RunEvent::Exit => lifecycle(&dir, "desktop-exit"),
+            tauri::RunEvent::Exit => {
+                app.state::<creative::Studio>().close();
+                app.state::<mail_archive::Archive>().close();
+                lifecycle(&dir, "desktop-exit");
+            },
             _ => {}
         }),
         Err(e) => {
-            lifecycle(&dir, "startup-failed");
-            eprintln!("启动失败：{e}");
+            desktop_start_error(&dir, &build, "Tauri initialization", e);
+            std::process::exit(1);
         }
     }
 }

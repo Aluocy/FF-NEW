@@ -1,6 +1,7 @@
 use crate::{Result, err, home};
 use serde::Deserialize;
 use serde_json::Value;
+use tauri::Manager;
 use std::{
     io::Write,
     path::PathBuf,
@@ -10,6 +11,34 @@ use std::{
 
 static SERIAL: Mutex<()> = Mutex::new(());
 static LAST_EXPORT: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+fn archive_path() -> Result<PathBuf> {
+    let home=home()?;
+    match std::fs::read_to_string(home.join("jc-archive-location.txt")) {
+        Ok(value)=>Ok(PathBuf::from(value)),
+        Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Ok(home.join("jc-local/data/offline")),
+        Err(e)=>Err(err(e)),
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn storage_locations(window:tauri::WebviewWindow,jc:Option<String>)->Result<Value>{
+    if window.label()!="main"{return Err("请在主窗口管理数据位置".into())}
+    crate::blocking(move||{
+        let _guard=SERIAL.lock().map_err(err)?;
+        let home=home()?;
+        if let Some(jc)=jc {
+            let chosen=PathBuf::from(&jc);
+            if !jc.is_empty()&&(!chosen.is_absolute()||!chosen.is_dir()){return Err("请选择现有的数据文件夹".into());}
+            let target=if jc.is_empty(){home.join("jc-local/data/offline")}else{chosen.canonicalize().map_err(err)?};
+            let target=target.to_string_lossy();
+            let mut file=tempfile::NamedTempFile::new_in(&home).map_err(err)?;
+            file.write_all(target.as_bytes()).map_err(err)?;
+            file.persist(home.join("jc-archive-location.txt")).map_err(err)?;
+        }
+        Ok(serde_json::json!({"home":home,"jc":archive_path()?}))
+    }).await
+}
 
 #[derive(Deserialize, serde::Serialize)]
 #[serde(
@@ -58,6 +87,8 @@ pub(crate) enum Request {
         country: String,
         page: u32,
     },
+    #[serde(skip_deserializing)]
+    SkillRows { profile: String, country: String },
     Export {
         profile: String,
         country: String,
@@ -77,7 +108,10 @@ pub(crate) enum Launcher {
     All,
 }
 
-fn interpreter() -> Result<PathBuf> {
+pub(crate) fn interpreter(bundled: Option<PathBuf>) -> Result<PathBuf> {
+    if let Some(path) = bundled.filter(|path| path.is_file()) {
+        return Ok(path);
+    }
     let path = std::env::var_os("PATH").unwrap_or_default();
     std::env::split_paths(&path)
         .filter(|dir| dir.is_absolute() && !dir.ends_with("WindowsApps"))
@@ -94,7 +128,7 @@ fn interpreter() -> Result<PathBuf> {
         })
 }
 
-fn run(request: Request) -> Result<Value> {
+pub(crate) fn run(request: Request, bundled_python: Option<PathBuf>) -> Result<Value> {
     if matches!(request, Request::OpenDirectory) {
         tauri_plugin_opener::open_url("https://www.jctrans.com/cn/company/", None::<&str>)
             .map_err(err)?;
@@ -113,7 +147,7 @@ fn run(request: Request) -> Result<Value> {
     if body.len() > 64_000 {
         return Err("资料夹请求内容过长。".into());
     }
-    let python = interpreter()?;
+    let python = interpreter(bundled_python)?;
     let root = home()?.join("jc-local");
     let temp = tempfile::Builder::new()
         .prefix("chimon-jc-local-")
@@ -136,6 +170,7 @@ fn run(request: Request) -> Result<Value> {
     cmd.args(["-I", "-B", "-X", "utf8"])
         .arg(temp.path().join("desktop_bridge.py"))
         .arg(&root)
+        .arg(archive_path()?)
         .current_dir(temp.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -181,7 +216,8 @@ pub(crate) async fn jc_local(window: tauri::WebviewWindow, request: Request) -> 
     if window.label() != "main" {
         return Err("请在桌面主窗口操作 JC 客户资料夹。".into());
     }
-    crate::blocking(move || run(request)).await
+    let bundled = window.path().resource_dir().ok().map(|dir|dir.join("python-runtime/python.exe"));
+    crate::blocking(move || run(request,bundled)).await
 }
 
 #[cfg(test)]
@@ -190,12 +226,12 @@ mod tests {
 
     #[test]
     fn desktop_runner_uses_an_isolated_archive() {
-        if interpreter().is_err() {
+        if interpreter(None).is_err() {
             return;
         }
         let temp = tempfile::tempdir().unwrap();
         crate::TEST_HOME.with(|h| *h.borrow_mut() = Some(temp.path().to_path_buf()));
-        let env = run(Request::Doctor).unwrap();
+        let env = run(Request::Doctor,None).unwrap();
         assert_eq!(env["version"], "2.1.6");
         assert_eq!(
             env["dataRoot"].as_str().map(PathBuf::from),
@@ -203,7 +239,7 @@ mod tests {
         );
         let result = run(Request::Create {
             name: "后台验证".into(),
-        })
+        },None)
         .unwrap();
         assert_eq!(result["profiles"][0]["name"], "后台验证");
         assert!(
@@ -211,7 +247,7 @@ mod tests {
                 .join("jc-local/data/offline/profiles.json")
                 .is_file()
         );
-        assert_eq!(run(Request::Overview).unwrap()["active"], result["active"]);
+        assert_eq!(run(Request::Overview,None).unwrap()["active"], result["active"]);
         crate::TEST_HOME.with(|h| *h.borrow_mut() = None);
     }
 }

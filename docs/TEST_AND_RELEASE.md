@@ -2,7 +2,11 @@
 
 `D:\FF\email-test` 用于开发和验收，`D:\FF\email` 用于生产。两个目录的 `origin` 指向同一个 GitHub 仓库，当前生产分支名为 `master`，测试分支名为 `test`。
 
+正式 Windows 安装包与安卓离线询盘 APK 的完整命令见[打包手册](BUILD_WORKBENCH.md)。
+
 ## 启动测试版
+
+1.0 的安装器、后台开发启动以及跨电脑迁移流程见 [Windows 交付手册](WINDOWS_HANDOFF_1_0.md)。
 
 日常直接双击 `D:\FF\email-test\src-tauri\target\release\chimon-outreach.exe`。改代码时在 PowerShell 中进入测试目录。首次开发或依赖锁文件变动时，先运行 `npm.cmd ci`。
 
@@ -16,6 +20,8 @@ npm.cmd run dev:test
 首次配置时，在测试版点「连接与设置 → 准备 Chrome 扩展」。在页面复制扩展目录，再用单独的 Chrome 配置打开 `chrome://extensions`，加载 `%LOCALAPPDATA%\ChimonOutreachTest\chrome-extension`。扩展卡片显示「CHIMON 开发信工作台（测试版）」。点扩展中的「连接工作台」，按需在这个 Chrome 配置登录 JCtrans 或 WCA，并在测试工作台填测试 Key。以后扩展有新改动时，重新准备、重新加载测试扩展，然后重新连接即可。
 
 生产数据在 `%LOCALAPPDATA%\ChimonOutreach`，测试数据在 `%LOCALAPPDATA%\ChimonOutreachTest`。两边各自保存导入的 Excel 底稿、任务、资料、正文、标题、历史轮次和续跑进度。测试版初始是空的。可以在两版分别导入同一个原始 Excel，导出时各自选输出文件。复测已有任务的升级时，用生产数据库的一致性备份和配套的 `workbooks` 副本。
+
+双启动助手 `Open-TestAndDev.ps1` 默认打开独立测试 EXE 和日用开发版。加 `-TestSource` 时，两边都用原来的 Tauri 源码启动：测试版在 1421 运行 `npm run dev -- --port 1421`，日用开发版在 1420 运行 `npm run dev`。两版各用自己的数据目录。独立测试 EXE 和测试源码版共用运行锁，应分别打开。
 
 ## Git 入门
 
@@ -51,7 +57,6 @@ git switch master
 git fetch origin
 git merge --ff-only abc1234
 npm.cmd ci
-npm.cmd run tauri -- build --bundles nsis
 ```
 
 `--ff-only` 要求验收提交已经包含生产分支上的代码，发现两条分支各自有新提交时会停住。遇到这种情况，先把生产分支的新变更合入测试、复测，再选定生产提交。正式包验证后运行 `git push origin master`，GitHub 的生产分支就会更新。电脑正在使用的程序仍需按下面的步骤切换。

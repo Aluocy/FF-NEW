@@ -1,0 +1,53 @@
+清理邮箱|Email cleanup
+邮件归档|Mail archive
+导入 Foxmail 或其他客户端导出的 EML，整理邮件、跳过重复并搜索归档。|Import EML files exported from Foxmail or another mail client, skip duplicates, and search your archive.
+平台内置 PostgreSQL|Built-in PostgreSQL
+PostgreSQL 邮件库|PostgreSQL mail database
+正在准备数据库…|Preparing the database…
+尚未连接|Not connected
+收起设置|Hide settings
+数据库设置|Database settings
+使用平台内置 PostgreSQL|Use built-in PostgreSQL
+连接已有 PostgreSQL|Connect to an existing PostgreSQL server
+平台自动在本机启动独立的数据库。首次使用会创建空库；切换连接不会搬动已有邮件。|The app starts its own local database. It starts empty on first use. Switching connections does not move mail.
+主机|Host
+端口|Port
+数据库名|Database name
+数据库账号|Database user
+数据库密码|Database password
+留空使用该连接已保存的密码|Leave blank to use this connection's saved password
+远程 CA 证书（可选）|Remote CA certificate (optional)
+选择证书|Choose certificate
+使用内置数据库|Use built-in database
+连接并保存|Connect and save
+数据库还不存在？|Need to create the database?
+在指定的 PostgreSQL 实例创建一个空数据库：|Create an empty database on the specified PostgreSQL server:
+账号需有建库权限。同名库已存在时会停止。|The user needs permission to create databases. An existing database will not be replaced.
+创建空数据库|Create empty database
+空数据库已创建。请点击「连接并保存」。|The empty database was created. Choose Connect and save.
+导入 EML 文件|Import EML files
+导入文件夹|Import folder
+备份与迁移|Backup and migration
+导出邮件备份|Export mail backup
+从 PostgreSQL 备份导入|Import from PostgreSQL backup
+导入当前数据库的旧邮件表|Import old mail table from this database
+确认导入备份|Confirm backup import
+从备份合并邮件到当前归档？|Merge mail from this backup into the current archive?
+请选择自己从旧电脑导出或由本平台生成的备份。导入会跳过重复，保留已有邮件。|Choose a backup you exported from your old computer or made in this app. The import skips duplicates and keeps your archived mail.
+正在导入邮件…|Importing mail…
+没有找到需要导入的邮件。|No mail was found to import.
+已保存的导入结果|Saved import results
+导入结果|Import results
+邮件导入进度|Mail import progress
+查看失败文件（最多 50 条）|Show failed files (up to 50)
+搜索归档邮件|Search archived mail
+主题、来往地址、正文或附件名|Subject, mail address, body, or attachment name
+没有匹配的邮件。|No mail matches your search.
+还没有归档邮件。选择 EML 文件或文件夹开始。|No archived mail yet. Choose EML files or a folder to begin.
+邮件时间|Mail date
+无主题|No subject
+附件名|Attachment names
+来源文件|Source file
+没有可显示的正文。|There is no message body to display.
+邮件头信息|Message headers
+备份已保存：|Backup saved: 

@@ -39,6 +39,14 @@
 .daily-card-main p { font-size: calc(13px * var(--ui-type-scale,1)); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
 .daily-card.is-done { background: #211c26; }
 .daily-card.is-done p { color: var(--muted); text-decoration: line-through; }
+.daily-card[data-note-id] { position:relative; }
+.daily-sort-grip { display:none; }
+@media (pointer:coarse) { .daily-sort-grip { display:block; position:absolute; left:1px; top:2px; padding:4px 3px; touch-action:none; cursor:grab; color:var(--muted); } .daily-card[data-note-id] { padding-inline-start:17px; } }
+.daily-card.daily-dragging { opacity:.55; cursor:grabbing; user-select:none; }
+.daily-card.daily-drop-before { box-shadow:0 -3px var(--pink); }
+.daily-card.daily-drop-after { box-shadow:0 3px var(--pink); }
+html[data-theme='light'] .daily-card.is-done,html[data-theme='light'] .daily-compact .daily-card.is-done { background:#d7eadf; border-color:#a7c6b2; }
+html[data-theme='light'] .daily-card.is-done p { color:#426351; }
 .daily-card-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
 .daily-card-actions .icon-btn { min-width: 27px; min-height: 26px; }
 .daily-card-actions .daily-pin[aria-pressed="true"] { color: var(--lane-ink); border-color: var(--lane-edge); background: var(--lane-fill); box-shadow: var(--ui-bevel); }
@@ -143,3 +151,9 @@
   .daily-compact .daily-columns { row-gap: 24px; }
   .daily-date-strip .daily-recent { order: 3; }
 }
+.daily-card,.daily-card-main,.daily-stack { min-width:0; }
+.daily-card { width:100%; max-width:100%; }
+.daily-card-main p { overflow-wrap:anywhere; min-width:0; }
+.daily-note-summary { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.daily-stamp,.daily-batch { display:flex; flex-wrap:wrap; align-items:center; gap:8px; color:var(--muted); font-size:calc(11px * var(--ui-type-scale,1)); }
+.daily-batch { margin-block:8px; }

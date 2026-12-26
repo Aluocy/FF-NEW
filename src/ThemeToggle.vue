@@ -8,7 +8,7 @@ const label=computed(()=>t(theme.value==='dark'?'切换到浅色模式':'切换�
 </script>
 
 <template>
-  <button type="button" class="theme-toggle icon-btn" :aria-label="label" :title="label" @click="toggleTheme">
+  <button type="button" class="theme-toggle connection" :aria-label="label" :title="label" @click="toggleTheme">
     <Sun v-if="theme==='dark'" :size="17" aria-hidden="true"/><Moon v-else :size="17" aria-hidden="true"/>
   </button>
 </template>

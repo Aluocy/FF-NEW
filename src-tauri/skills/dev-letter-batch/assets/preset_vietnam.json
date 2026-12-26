@@ -1,0 +1,366 @@
+{
+  "base_dir": "",
+  "country_cn": "越南",
+  "prefix": "越南开发",
+  "out_dir": "越南自动化",
+  "doc_folder": "开发-越南",
+  "xlsx_name": "越南开发标题.xlsx",
+  "sheet_title": "越南开发标题",
+  "style_doc": "",
+  "template_doc": "",
+  "language": {
+    "russian": false,
+    "telegram_first": false
+  },
+  "code_cleanup": {
+    "enabled": true,
+    "keep_phrases": [
+      "Beijing, Tianjin, Shanghai and Shenzhen"
+    ]
+  },
+  "validation": {
+    "diversity": {
+      "enabled": false,
+      "_reason": "2026-11-25 已验收历史批次，仅用于换目录复现；新批次必须 enabled:true"
+    },
+    "required": [
+      "Dear \\{\\{name\\}\\},",
+      "\\bCZ\\b",
+      "\\bSZX\\b",
+      "\\bSGN\\b",
+      "\\bHAN\\b",
+      "\\bVZ\\b",
+      "\\bCTU\\b",
+      "\\bBKK\\b",
+      "\\bOZ\\b",
+      "\\bICN\\b",
+      "\\bCAN\\b",
+      "\\bPEK\\b",
+      "Vietnam",
+      "import",
+      "export",
+      "peak season",
+      "SE Asia|Southeast Asia",
+      "www\\.chimon\\.com\\.cn",
+      "SINOPEC"
+    ],
+    "banned": [
+      "\\[country",
+      "\\[airline"
+    ],
+    "full_names": [
+      "Ho Chi Minh City",
+      "Hanoi",
+      "Chengdu",
+      "Bangkok",
+      "Guangzhou",
+      "Incheon",
+      "Tan Son Nhat",
+      "Noi Bai"
+    ],
+    "min_paragraphs": 5,
+    "extra_regex_fail": []
+  },
+  "letters": [
+    {
+      "title": "Chimon Vietnam Air Freight — CZ Direct SZX to SGN and HAN",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Good day.",
+        "",
+        "This is Zeya from CHIMON International Logistics Co., Ltd, a competitive international logistics company founded in 2011, with branches in four first-tier cities in China: Beijing, Tianjin, Shanghai and Shenzhen.",
+        "",
+        "We specialize in the Vietnam market for air freight from China, both import and export, and we cover it two ways: Direct — CZ narrow-body services from SZX into SGN and HAN; Connecting — a daily first leg on VZ ex-CTU via BKK, and OZ ex-CAN, SZX and PEK via ICN, feeding SGN, HAN, the rest of Vietnam and the wider Southeast Asia network. These China–Vietnam lane relationships give us guaranteed space and more favorable rates, even during peak season from major Chinese airports.",
+        "",
+        "We currently serve several Fortune 500 companies, including SINOPEC, TEBA and CRRC, offering end-to-end solutions for export/import cargo. More info: www.chimon.com.cn",
+        "",
+        "On the Vietnam side we support airport-to-airport and door-to-door handling into SGN and HAN, with onward delivery to Hai Phong, Da Nang, Binh Duong and Dong Nai.",
+        "",
+        "If you need to extend your partner network for mutual cooperation, pls contact me via email, WhatsApp or phone. Please feel free to contact me by email, WhatsApp or phone — our team is available around the clock to assist you (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon — Compare a Rate on Your Next Vietnam Shipment",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Good day.",
+        "",
+        "This is Zeya from CHIMON International Logistics. We are a China-based freight forwarder established in 2011, with branches in first-tier cities around China: Beijing, Tianjin, Shanghai and Shenzhen.",
+        "",
+        "We specialize in air freight between China and Vietnam, covering both import and export. We run the lane two ways: CZ narrow-body direct ex-SZX to SGN / HAN; a daily VZ first leg ex-CTU via BKK; and OZ ex-CAN / SZX / PEK via ICN for SGN, HAN, the rest of Vietnam and the wider SE Asia network. Through this set-up we can usually provide stable space and competitive rates, even during peak seasons from major Chinese airports.",
+        "",
+        "We serve several Fortune 500 companies, including SINOPEC, TEBA and CRRC, offering end-to-end solutions for export/import cargo. Learn more about us at : www.chimon.com.cn",
+        "",
+        "We confirm chargeable weight before booking, share airline booking references so you can track independently, and provide real-time tracking with proactive milestone updates in English.",
+        "",
+        "If you are open to adding another logistics partner for rate comparison, I would be glad to support your Vietnam-related shipments. Thank you for your time and consideration. Please feel free to contact me by email, WhatsApp or phone — our team is available around the clock to assist you (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon — China–Vietnam Air Import and Export, A Brief Introduction",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Good day! I'm Zeya from CHIMON International Logistics Co., Ltd, founded in 2011.",
+        "",
+        "If you already have established regular air freight routes between China and Vietnam, and do not plan to expand your partner network in the foreseeable future, I won't take up much of your time. Otherwise, we hope the following information will be helpful to you.",
+        "",
+        "We handle China–Vietnam air import and export from Beijing, Tianjin, Shanghai and Shenzhen. Our Vietnam coverage:",
+        "• Direct — CZ narrow-body ex-SZX to SGN and HAN.",
+        "• Connecting — a daily first leg on VZ ex-CTU via BKK.",
+        "• Connecting — OZ ex-CAN, SZX and PEK via ICN, feeding SGN, HAN, the rest of Vietnam and the wider Southeast Asia network.",
+        "These lane relationships give us priority space and better rates, even in peak season from major China gateways.",
+        "",
+        "Our clients include Fortune 500 companies like SINOPEC, TEBA, and CRRC, for whom we provide seamless end-to-end solutions for both export and import cargo.",
+        "",
+        "Our documentation support covers commercial invoices, packing lists and Form E certificates of origin under the ASEAN-China FTA, with import declarations filed through VNACCS/VCIS before the flight lands.",
+        "",
+        "Check more info through www.chimon.com.cn, or you may simply send me recent shipment details — origin, destination, weight and commodity — and I will return a quick quote for your reference.",
+        "",
+        "Either way, it's a pleasure to connect with you. Please feel free to contact me by email, WhatsApp or phone — our team is available around the clock to assist you (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon — Peak-Season Space to SGN and HAN Is Available",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Good day! This is Zeya from CHIMON International Logistics Co., Ltd. I'm reaching out to share our dedicated China–Vietnam air freight service.",
+        "",
+        "CHIMON specializes in the Vietnam air market, handling both export and import cargo. With our offices in Beijing, Tianjin, Shanghai and Shenzhen, we coordinate shipments from different regions and work the lane in two ways: Direct — CZ narrow-body from SZX to SGN and HAN; Connecting — a daily VZ first leg ex-CTU via BKK, plus OZ ex-CAN / SZX / PEK via ICN, feeding SGN, HAN, the rest of Vietnam and the wider SE Asia network.",
+        "",
+        "During peak periods, air freight space and booking stability often matter as much as price. That's exactly where we focus: these China–Vietnam lane relationships give us priority space and better rates, even in peak season ex major Chinese airports.",
+        "",
+        "To date, we have served several Fortune 500 companies, including SINOPEC, TEBA and CRRC, offering end-to-end solutions for export/import cargo. Learn more about us at : www.chimon.com.cn",
+        "",
+        "Pre-booked uplift under allocated space agreements keeps bookings confirmed during peak season instead of being re-quoted on the spot market.",
+        "",
+        "If you have urgent cargo or expect higher volume in the coming weeks, please share the details — I'll quickly check routing, space and pricing for you. Please feel free to contact me by email, WhatsApp or phone — our team is available around the clock to assist you (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon — Building a Reliable Vietnam Air Lane Together",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Good day! This is Zeya from CHIMON International Logistics Co., Ltd. We have branches in Beijing, Tianjin, Shanghai and Shenzhen, which are four of the first-tier cities in China. With access to major Chinese airports, we specialize in air freight between China and Vietnam, handling both imports and exports.",
+        "",
+        "Our Vietnam set-up at a glance:",
+        "• Direct: CZ narrow-body ex-SZX to SGN / HAN.",
+        "• Connecting: a daily first leg on VZ ex-CTU via BKK.",
+        "• Connecting: OZ ex-CAN / SZX / PEK via ICN, feeding SGN, HAN, the rest of Vietnam and the wider Southeast Asia network.",
+        "",
+        "Through these dedicated route agreements we are able to provide stable space and competitive rates, even during peak seasons ex major China gateways. Till now, we have served several Fortune 500 companies, including SINOPEC, TEBA and CRRC, offering end-to-end solutions for export/import cargo.",
+        "",
+        "We work with airport-to-airport, door-to-airport, airport-to-door and door-to-door terms, and can advise on Incoterms, cargo insurance and destination handling charges before you commit.",
+        "",
+        "If you have any cargo to ship, I would be glad to provide a rate and routing option for you at any time. You can find out more about us at: www.chimon.com.cn Please feel free to contact me by email, WhatsApp or phone — our team is available around the clock to assist you (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon — Direct and Connecting Options Into Vietnam",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Good day!",
+        "",
+        "This is Zeya from CHIMON International Logistics Co., Ltd. We have branches in Beijing, Tianjin, Shanghai and Shenzhen, which are four of the first-tier cities in China. If your cargo moves through the Vietnam market, I would be glad to support your freight forwarding operations.",
+        "",
+        "Through our dedicated route agreements and local coordination teams, we help reduce delays and control costs. We support both import and export shipments, and our Vietnam coverage works in three layers:",
+        "1. Direct — CZ narrow-body ex-SZX to SGN / HAN.",
+        "2. Connecting — a daily first leg on VZ ex-CTU via BKK.",
+        "3. Connecting — OZ ex-CAN, SZX and PEK via ICN, feeding SGN, HAN, the rest of Vietnam and the wider SE Asia network.",
+        "These China–Vietnam lane relationships give us priority space and better rates, even in peak season from major Chinese airports.",
+        "",
+        "To date, we have served several Fortune 500 companies, including SINOPEC, TEBA and CRRC, offering end-to-end solutions for export/import cargo. More details are available at www.chimon.com.cn",
+        "",
+        "Time-definite and next-flight-out uplift is available for urgent samples, electronic components, production-line spares and garment trims, with consolidation from multiple suppliers into one air waybill.",
+        "",
+        "Please let me know your origin, destination, commodity, weight and dimensions. I can advise the most suitable routing and rate. Feel free to reach me by email, WhatsApp or phone anytime — our team is available around the clock (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon — A Practical Vietnam Air Freight Set-Up",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Good day! This is Zeya from CHIMON International Logistics Co., Ltd. Many shippers are currently facing tight air space, frequent rate changes and delayed booking confirmations. Sound familiar? Here's how we can add value:",
+        "",
+        "• Stable space: Through our partnerships and our own dedicated route agreements on the China–Vietnam lane, we secure consistent capacity even during peak seasons.",
+        "• Competitive rates: Our dedicated route agreements help keep pricing predictable from major Chinese gateways.",
+        "• Faster confirmation: With local teams across China in Beijing, Tianjin, Shanghai and Shenzhen, we can confirm bookings quickly and keep you updated in real time.",
+        "",
+        "Our Vietnam coverage: CZ narrow-body direct SZX–SGN/HAN; a daily VZ first leg ex-CTU via BKK; and OZ ex-CAN/SZX/PEK via ICN for SGN, HAN, the rest of Vietnam and the wider SE Asia network. China–Vietnam air freight both directions, import and export — these lane relationships keep space and rates reliable even in peak season from major China gateways.",
+        "",
+        "CHIMON specializes in air freight of the Vietnam market, supporting both imports and exports. Our clients include several Fortune 500 companies such as SINOPEC, TEBA and CRRC. More details are available at www.chimon.com.cn",
+        "",
+        "We confirm chargeable weight before booking, share airline booking references so you can track independently, and provide real-time tracking with proactive milestone updates in English.",
+        "",
+        "If you have a shipment that needs confirmation, feel free to share the details through email, WhatsApp or phone. I will check available options for you. Please feel free to contact me by email, WhatsApp or phone — our team is available around the clock to assist you (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon — A Second Option for Urgent Vietnam Cargo",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Good day! This is Zeya from CHIMON International Logistics Co., Ltd. Founded in 2011, our company is based in major cities across China — Beijing, Tianjin, Shanghai and Shenzhen. We focus on Vietnam market air freight.",
+        "",
+        "We cover Vietnam both import and export, two ways: Direct — CZ narrow-body ex-SZX to SGN and HAN; Connecting — a daily first leg on VZ ex-CTU via BKK, and OZ ex-CAN / SZX / PEK via ICN, feeding SGN, HAN, the rest of Vietnam and the wider Southeast Asia network. With professional service and reliable route agreements, we hold priority space and better rates even in peak season ex major Chinese airports.",
+        "",
+        "With professional service and reliable route agreements, we have built long-term relationships with several international companies. Our clients include several Fortune 500 companies such as SINOPEC, TEBA and CRRC, for whom we provide end-to-end solutions for export/import cargo.",
+        "",
+        "Time-definite and next-flight-out uplift is available for urgent samples, electronic components, production-line spares and garment trims, with consolidation from multiple suppliers into one air waybill.",
+        "",
+        "I understand you may already have established partners, so I'm not asking you to switch anything right now. It would simply be helpful if we could serve as your backup option for rate comparison or urgent shipments. You can find out more about us at www.chimon.com.cn",
+        "",
+        "Please feel free to contact me by email, WhatsApp or phone — our team is available around the clock to assist you (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon — End-to-End Air Logistics Across the China–Vietnam Lane",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Good day! This is Zeya from CHIMON International Logistics Co., Ltd. CHIMON was founded in 2011, providing end-to-end air logistics solutions for China–Vietnam trade lanes. Our client portfolio includes several Fortune 500 companies, such as SINOPEC, TEBA and CRRC. We support export and import cargo from major Chinese airports, with local teams in Beijing, Tianjin, Shanghai and Shenzhen.",
+        "",
+        "Our airline partners and self-operated lane set-up cover Vietnam two ways: Direct — CZ narrow-body services from SZX into SGN and HAN; Connecting — a daily first leg on VZ ex-CTU via BKK, and OZ ex-CAN, SZX and PEK via ICN, feeding SGN, HAN, the rest of Vietnam and the wider SE Asia network. These China–Vietnam lane relationships help us secure space and offer flexible routing, with priority space and better rates even in peak season ex major China gateways.",
+        "",
+        "If you need a quote or shipment plan, kindly share your commodity, weight, dimensions, Incoterms and whether customs clearance or delivery is required. We'd be glad to assist with your shipments. Our team also prepares commercial invoices, packing lists and Form E certificates of origin, and can file import declarations through VNACCS/VCIS before the flight lands.",
+        "",
+        "For more information, please visit www.chimon.com.cn or feel free to reach me by email, WhatsApp or phone — our team is available around the clock (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon — One Shipment Is Enough for a First Rate Check",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Good day!",
+        "",
+        "This is Zeya from CHIMON International Logistics. We handle air cargo of the Vietnam market, with branch offices in Beijing, Tianjin, Shanghai and Shenzhen. Several Fortune 500 companies such as SINOPEC, TEBA and CRRC already work with us.",
+        "",
+        "Here's what sets us apart:",
+        "• Stable space: Through our partnerships with airlines and our dedicated route agreements, we secure consistent capacity even during peak seasons.",
+        "• Competitive rates: Our dedicated route agreements help keep pricing predictable from major Chinese gateways.",
+        "• Faster confirmation: With local teams on the ground, we can confirm bookings quickly and keep you updated in real time.",
+        "",
+        "Self-operated and agency routes on the Vietnam lane, both import and export: CZ narrow-body direct SZX–SGN/HAN; a daily VZ first leg ex-CTU via BKK; and OZ ex-CAN/SZX/PEK via ICN, feeding SGN, HAN, the rest of Vietnam and the wider Southeast Asia network. This is what gives us stable space and competitive rates, even during peak seasons from major Chinese airports.",
+        "",
+        "If you need a quick rate check for export or import shipments, I can quote based on both our self-operated and agency routes. Whether you have large volumes or smaller shipments, we offer flexible options to suit your requirements — and one shipment's details are enough for a first comparison.",
+        "",
+        "Feel free to reach me by email, WhatsApp or phone, or learn more about us at www.chimon.com.cn Please feel free to contact me by email, WhatsApp or phone — our team is available around the clock to assist you (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon — Three Ways We Cover Vietnam by Air",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Good day! This is Zeya from CHIMON International Logistics Co., Ltd, a competitive international logistics company founded in 2011, with branches in Beijing, Tianjin, Shanghai and Shenzhen.",
+        "",
+        "We run China–Vietnam air freight both directions — import and export ex China — and we cover the Vietnam market in three ways:",
+        "",
+        "1) Direct — CZ narrow-body services from SZX into SGN and HAN.",
+        "2) Connecting — a daily first leg on VZ ex-CTU via BKK.",
+        "3) Connecting — OZ ex-CAN, SZX and PEK via ICN, feeding SGN, HAN, the rest of Vietnam and the wider Southeast Asia network.",
+        "",
+        "These lane relationships give us priority space and better rates, even in peak season ex major China gateways. We serve several Fortune 500 companies, including SINOPEC, TEBA and CRRC, with end-to-end solutions for export/import cargo.",
+        "",
+        "On the Vietnam side we support airport-to-airport and door-to-door handling into SGN and HAN, with onward delivery to Hai Phong, Da Nang, Binh Duong and Dong Nai.",
+        "",
+        "If a second partner on this lane would be useful, please reach me by email, WhatsApp or phone. Please feel free to contact me by email, WhatsApp or phone — our team is available around the clock to assist you (24/7). More at www.chimon.com.cn"
+      ]
+    },
+    {
+      "title": "Chimon — A Short Note on Vietnam Air Cargo From China",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Good day! This is Zeya from CHIMON International Logistics Co., Ltd, founded in 2011 with branches in Beijing, Tianjin, Shanghai and Shenzhen. One short note on the Vietnam lane: we run China–Vietnam air freight both ways, import and export, and we cover it in two ways — Direct, with CZ narrow-body services from SZX into SGN and HAN; and Connecting, with a daily first leg on VZ ex-CTU via BKK plus OZ ex-CAN, SZX and PEK via ICN, feeding SGN, HAN, the rest of Vietnam and the wider Southeast Asia network. Those China–Vietnam lane relationships give us priority space and better rates even in peak season ex major China gateways.",
+        "",
+        "We currently serve several Fortune 500 companies, including SINOPEC, TEBA and CRRC, offering end-to-end solutions for export/import cargo. More info: www.chimon.com.cn",
+        "",
+        "Pre-booked uplift under allocated space agreements keeps bookings confirmed during peak season instead of being re-quoted on the spot market.",
+        "",
+        "If you would like a rate or a routing opinion on a live shipment, just send the origin, destination, weight and commodity. Please feel free to contact me by email, WhatsApp or phone — our team is available around the clock to assist you (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon — Questions We Often Hear About the Vietnam Lane",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Good day! Zeya here from CHIMON International Logistics Co., Ltd, a China-based freight forwarder founded in 2011 with branches in Beijing, Tianjin, Shanghai and Shenzhen. Three questions I often get from Vietnam partners:",
+        "",
+        "# Q: Do you handle both directions?",
+        "A: Yes — China–Vietnam air freight both directions, import and export ex China, from major Chinese gateways.",
+        "",
+        "# Q: Which routings do you actually work with?",
+        "A: Direct — CZ narrow-body ex-SZX into SGN and HAN. Connecting — a daily first leg on VZ ex-CTU via BKK, and OZ ex-CAN, SZX and PEK via ICN, feeding SGN, HAN, the rest of Vietnam and the wider Southeast Asia network.",
+        "",
+        "# Q: What happens in peak season?",
+        "A: These China–Vietnam lane relationships give us priority space and better rates even in peak season ex major China gateways, so bookings stay confirmed instead of being re-quoted on the spot market.",
+        "",
+        "We serve several Fortune 500 companies, including SINOPEC, TEBA and CRRC, offering end-to-end solutions for export/import cargo. More details at www.chimon.com.cn",
+        "",
+        "Our documentation support covers commercial invoices, packing lists and Form E certificates of origin under the ASEAN-China FTA, with import declarations filed through VNACCS/VCIS before the flight lands.",
+        "",
+        "Happy to answer anything else by email, WhatsApp or phone. Please feel free to contact me by email, WhatsApp or phone — our team is available around the clock to assist you (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon — Routing Map for SGN, HAN and Beyond",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Good day! This is Zeya from CHIMON International Logistics Co., Ltd, founded in 2011 with branches in Beijing, Tianjin, Shanghai and Shenzhen. Below is our Vietnam routing map — China–Vietnam air, both ways, import and export:",
+        "",
+        "# Lane",
+        "China -> Vietnam and Vietnam -> China | both import and export",
+        "",
+        "# Direct",
+        "CZ narrow-body | SZX -> SGN / HAN",
+        "",
+        "# Connecting 1",
+        "VZ daily first leg | CTU -> BKK -> SGN / HAN",
+        "",
+        "# Connecting 2",
+        "OZ | CAN / SZX / PEK -> ICN -> SGN / HAN + the rest of Vietnam + the wider SE Asia network",
+        "",
+        "# Peak season",
+        "Priority space and better rates from major China gateways, with pre-booked uplift under allocated space agreements. These China–Vietnam lane relationships hold up even in peak season ex major Chinese airports.",
+        "",
+        "We serve several Fortune 500 companies, including SINOPEC, TEBA and CRRC, offering end-to-end solutions for export/import cargo. More info: www.chimon.com.cn",
+        "",
+        "We work with airport-to-airport, door-to-airport, airport-to-door and door-to-door terms, and can advise on Incoterms, cargo insurance and destination handling charges before you commit.",
+        "",
+        "Send me a lane and a weight and I will come back with routing, space and a rate. Please feel free to contact me by email, WhatsApp or phone — our team is available around the clock to assist you (24/7)."
+      ]
+    },
+    {
+      "title": "Chimon — What We Can Move for You on the Vietnam Lane",
+      "paragraphs": [
+        "Dear {{name}},",
+        "",
+        "Good day! This is Zeya from CHIMON International Logistics Co., Ltd, a competitive international logistics company founded in 2011, with branches in Beijing, Tianjin, Shanghai and Shenzhen.",
+        "",
+        "China–Vietnam air, both ways: CZ direct SZX–SGN/HAN on narrow-body aircraft; a daily VZ first leg ex-CTU via BKK; OZ ex-CAN/SZX/PEK via ICN for SGN, HAN, the rest of Vietnam and the wider SE Asia network. We handle both import and export, and the lane relationships give us priority space and better rates even in peak season ex major Chinese airports.",
+        "",
+        "# Typical cargo we move on this lane",
+        "• Urgent samples, electronic components and semiconductor samples",
+        "• Factory line-stoppage spares, production tooling and machinery parts",
+        "• Textile, footwear accessories and garment trims",
+        "• Consumer electronics, cross-border e-commerce parcels and high-value goods",
+        "",
+        "We serve several Fortune 500 companies, including SINOPEC, TEBA and CRRC, offering end-to-end solutions for export/import cargo. More details at www.chimon.com.cn",
+        "",
+        "On the Vietnam side we support airport-to-airport and door-to-door handling into SGN and HAN, with onward delivery to Hai Phong, Da Nang, Binh Duong and Dong Nai. We confirm chargeable weight before booking, share airline booking references so you can track independently, and provide real-time tracking with proactive milestone updates in English.",
+        "",
+        "Tell me the commodity, weight, dimensions and destination and I will propose the most suitable routing and rate. Please feel free to contact me by email, WhatsApp or phone — our team is available around the clock to assist you (24/7)."
+      ]
+    }
+  ]
+}

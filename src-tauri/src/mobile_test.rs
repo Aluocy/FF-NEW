@@ -76,9 +76,10 @@ fn quote(payload: &Value) -> Result<Value> {
             id(args, "id")?,
             id(args, "revision")?
         )?)),
-        "pref" if args["key"] == "styles" => store::pref(
+        "ai_translate" => tauri::async_runtime::block_on(crate::quote::ai::run("translate",args.clone())),
+        "pref" if matches!(args["key"].as_str(),Some("styles"|"reply-templates"|"reply-copy-style")) => store::pref(
             &user,
-            "styles",
+            str_at(args,"key")?,
             args.get("value").map(Value::to_string).as_deref(),
         ),
         "search_mail" => db::search_content(str_at(args, "term")?),

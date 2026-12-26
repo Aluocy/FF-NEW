@@ -1,0 +1,9 @@
+.skill-desk{display:grid;gap:14px;min-width:0;max-width:100%}
+.skill-card{display:grid;gap:12px;min-width:0;padding:18px;border:1px solid var(--line,rgba(128,128,128,.36));border-radius:12px;background:var(--panel,transparent)}
+.skill-card h2,.skill-card p{margin:0}.skill-actions,.skill-metrics{display:flex;align-items:center;gap:9px;flex-wrap:wrap;min-width:0}
+.skill-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));align-items:end;gap:12px;border:1px solid var(--line,rgba(128,128,128,.36));border-radius:8px;padding:12px;margin:0;min-width:0}
+.skill-fields legend{padding-inline:6px}.skill-span{grid-column:1/-1}.skill-check{display:inline-flex;align-items:center;gap:7px;min-height:34px}.skill-check input{width:16px;height:16px;flex:none;margin:0}
+.skill-files{display:flex;flex-wrap:wrap;gap:10px;list-style:none;margin:0;padding:0}.skill-files li,.skill-metrics span{min-width:0;border:1px solid var(--line,rgba(128,128,128,.36));border-radius:6px;padding:4px 8px;overflow-wrap:anywhere}
+.skill-sheet-map details{padding:8px 0;border-top:1px solid var(--line,rgba(128,128,128,.36))}.skill-desk summary{cursor:pointer}.skill-desk summary~fieldset{margin-top:8px}
+.skill-grid{overflow:auto;max-height:56vh;min-width:0}.skill-grid table{border-collapse:collapse;width:100%;font-size:.92em}.skill-grid td,.skill-grid th{min-width:85px;max-width:28rem;padding:8px;text-align:start;border-bottom:1px solid var(--line,rgba(128,128,128,.36));vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}
+.skill-grid th{font-weight:650}.skill-message,.skill-source{white-space:pre-wrap;overflow-wrap:anywhere}.skill-source{overflow:auto;max-height:260px;padding:10px}.skill-errors{max-height:250px;overflow:auto;margin:0;padding-inline-start:22px}.btn.skill-active{border-color:currentColor;font-weight:700}.skill-card textarea{resize:vertical}

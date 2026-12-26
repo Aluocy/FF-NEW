@@ -1,6 +1,23 @@
 开发信工作台|Outreach desk|Central de prospecção|Área de prospección|Рабочая область рассылок|تعارفی ای میل ڈیسک|Таныстыру хаттары|مساحة رسائل التعريف
 导入客户表，查找公司资料并匹配航线。生成的标题和正文可写回 Excel。|Import a client list, look up company details, and match routes. Save the generated subjects and messages to Excel.|Importe a lista de clientes, pesquise empresas e encontre rotas. Grave os assuntos e textos gerados no Excel.|Importa la lista de clientes, consulta las empresas y busca rutas. Guarda en Excel los asuntos y mensajes generados.|Импортируйте список клиентов, найдите сведения о компаниях и подберите маршруты. Темы и тексты писем можно записать в Excel.|کلائنٹ فہرست درآمد کریں، کمپنیوں کی معلومات اور روٹس تلاش کریں۔ تیار شدہ عنوانات اور پیغامات Excel میں محفوظ کریں۔|Клиенттер тізімін импорттап, компания туралы ақпарат пен бағыттарды табыңыз. Хат тақырыбы мен мәтінін Excel файлына сақтаңыз.|استورد قائمة العملاء وابحث عن الشركات والمسارات. احفظ عناوين الرسائل ونصوصها في Excel.
 最近任务|Recent jobs|Tarefas recentes|Tareas recientes|Недавние задачи|حالیہ کام|Соңғы тапсырмалар|المهام الأخيرة
+作图与视频|Images and video
+制作画布|Production canvas
+打开制作画布|Open production canvas
+在一张制作画布里管理参考图、分镜、生成候选和导出成片。|Manage references, storyboards, generated candidates and exports on one canvas.
+打开画布后，在右上角分别设置文本、图片、视频与配音模型。|Open model settings in the canvas to configure text, image, video, and voice separately.
+正在启动作品库与任务服务…|Starting the project library and job service…
+作品库与迁移|Project library and migration
+先保存并关闭制作画布，再备份或导入。已有作品库不会被覆盖。|Save and close the canvas before backup or import. An existing library will be preserved.
+备份作品与素材|Back up projects and media
+导入作品备份|Import project backup
+选择 FFmpeg 文件夹|Select FFmpeg folder
+未配置：导入视频、配音检查和成片需要 FFmpeg。|Not configured. FFmpeg is required for video import, voice checks, and rendering.
+最近任务读取超时|Recent jobs took too long to load
+请在桌面工作台查看本机任务。|Open the desktop workbench to see jobs on this computer.
+正在读取最近任务…|Loading recent jobs…|Carregando tarefas recentes…|Cargando tareas recientes…|Загрузка недавних задач…|حالیہ کام لوڈ ہو رہے ہیں…|Соңғы тапсырмалар жүктелуде…|جارٍ تحميل المهام الأخيرة…
+最近任务读取失败|Could not load recent jobs|Não foi possível carregar as tarefas recentes|No se pudieron cargar las tareas recientes|Не удалось загрузить недавние задачи|حالیہ کام لوڈ نہیں ہو سکے|Соңғы тапсырмаларды жүктеу мүмкін болмады|تعذّر تحميل المهام الأخيرة
+正在读取任务详情…|Loading job details…|Carregando detalhes da tarefa…|Cargando los detalles de la tarea…|Загрузка сведений о задаче…|کام کی تفصیلات لوڈ ہو رہی ہیں…|Тапсырма деректері жүктелуде…|جارٍ تحميل تفاصيل المهمة…
 导入工作簿|Import workbook|Importar planilha|Importar libro|Импорт книги|ورک بک درآمد کریں|Жұмыс кітабын импорттау|استيراد مصنف
 暂无工作簿|No workbooks yet|Nenhuma planilha|Aún no hay libros|Нет книг|ابھی کوئی ورک بک نہیں|Жұмыс кітабы жоқ|لا توجد مصنفات بعد
 当前工作簿|Current workbook|Planilha atual|Libro actual|Текущая книга|موجودہ ورک بک|Ағымдағы жұмыс кітабы|المصنف الحالي
@@ -346,3 +363,43 @@ HTML 已保存。|HTML saved.
 保存为常用模板|Save reusable template
 HTML 模板已保存到本机。|HTML template saved on this device.
 无法保存 HTML 模板。|Could not save the HTML template.
+Windows 单机版|Windows desktop edition
+视频工作台|Video studio
+生图工作台|Image studio
+从提示词生成图片、编辑参考图、局部重绘、扩图和导出 PNG。|Generate images, edit references, retouch selected areas, expand and export PNG files.
+图像创作|Image creation
+生图和视频 API Key 在主工作台的连接与设置里配置。|Set the image and video API keys in Connections & settings.
+生图窗口已打开。|Image studio is open.
+打开生图工作台|Open image studio
+前往创作模型设置|Open creative model settings
+先保存并关闭生图和视频窗口，再备份或导入。已有作品库不会被覆盖。|Save and close both creative windows before a backup or import. Existing projects are preserved.
+创作模型|Creative models
+分别设置生图与视频的 API Key。视频画布需要生成图片时也用生图配置。|Set separate API keys for images and video. The video canvas uses the same image provider to generate frames.
+编辑创作模型|Edit creative models
+生图 API|Image API
+视频 API|Video API
+服务地址|Service address
+清除已保存的 Key|Clear saved key
+服务域名或端口已变更；请填新服务的 Key。|The service origin has changed. Enter the new service key.
+图片接口|Image protocol
+文生图和图像编辑|Generation and image editing
+异步视频适配配置|Video adapter JSON
+保存创作模型|Save creative models
+创作模型设置已保存。|Creative model settings saved.
+视频适配配置必须是 JSON 对象。|The video adapter must be a JSON object.
+服务地址必须以 HTTPS 或 HTTP 开头。|The service address must begin with HTTPS or HTTP.
+开发信模型|Outreach model
+询盘自动保存|Inquiry autosave
+询盘号|Inquiry number
+询盘 AI 填充|Inquiry AI fill
+图片文字扫描|Scan text from images
+编剧与分镜 API|Script and storyboard API
+配音 API|Voice API
+选择模型|Select model
+允许向编剧模型发送参考图|Allow sending reference images to the writing model
+配音方式|Voice method
+模型默认|Model default
+当前桌面程序与页面版本不一致。请退出旧工作台，从开始菜单打开安装的新版本。|This desktop app and its page have different versions. Close the old app and open the installed version.
+连接测试只验证 Key 和模型访问，实际生成能力以提交一条测试任务为准。|Connection checks validate the key and model access. Verify generation with a test job.
+自动保存时间已更新|Autosave interval updated
+询盘号设置已保存|Inquiry number settings saved

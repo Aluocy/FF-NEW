@@ -158,9 +158,9 @@ def recover(report, state):
 
 
 class Store:
-    def __init__(self, root):
+    def __init__(self, root, archive_root=None):
         self.root = Path(root)
-        self.base = self.root / 'data' / 'offline'
+        self.base = Path(archive_root) if archive_root else self.root / 'data' / 'offline'
         self.index = self.base / 'profiles.json'
 
     def load(self):

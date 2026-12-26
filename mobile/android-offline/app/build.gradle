@@ -1,0 +1,60 @@
+plugins { id 'com.android.application' version '8.7.3' }
+
+def releaseVersion = providers.gradleProperty('chimonVersion').getOrElse('0.0.1')
+def match = (releaseVersion =~ /^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$/)
+if (!match.matches()) throw new GradleException('chimonVersion must be major.minor.patch, each part 0-999')
+def code = match[0][1].toInteger()*1_000_000 + match[0][2].toInteger()*1000 + match[0][3].toInteger()
+if (!code) throw new GradleException('chimonVersion must be greater than 0.0.0')
+def signing = ['KEYSTORE', 'STORE_PASSWORD', 'KEY_ALIAS', 'KEY_PASSWORD'].collectEntries { key ->
+    [(key): providers.environmentVariable('CHIMON_ANDROID_' + key).orNull]
+}
+def readyToSign = signing.values().every { it }
+
+android {
+    namespace 'com.chimon.outreach.quoteoffline'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+    defaultConfig {
+        applicationId 'com.chimon.outreach.quoteoffline'
+        minSdk 26
+        targetSdk 35
+        versionCode code
+        versionName releaseVersion
+    }
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('generated/offlineAssets')
+    signingConfigs {
+        release {
+            if (readyToSign) {
+                storeFile file(signing.KEYSTORE)
+                storePassword signing.STORE_PASSWORD
+                keyAlias signing.KEY_ALIAS
+                keyPassword signing.KEY_PASSWORD
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-test'
+            manifestPlaceholders = [quoteLabel:'CHIMON 询盘报价（测试）']
+        }
+        release {
+            manifestPlaceholders = [quoteLabel:'CHIMON 询盘报价']
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+tasks.named('preBuild') {
+    doFirst {
+        if (!file('build/generated/offlineAssets/quote/offline-quote.html').isFile()) {
+            throw new GradleException('Run the Android quote web build from the workspace root first.')
+        }
+        if (gradle.taskGraph.allTasks.any { it.name == 'packageRelease' } && !readyToSign) {
+            throw new GradleException('All four CHIMON_ANDROID signing environment variables are required for a release APK.')
+        }
+    }
+}

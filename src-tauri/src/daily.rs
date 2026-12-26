@@ -23,6 +23,7 @@ impl Lane {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all="camelCase")]
 pub(crate) struct Note {
     id: i64,
     day: String,
@@ -30,6 +31,7 @@ pub(crate) struct Note {
     text: String,
     done: bool,
     pinned: bool,
+    updated_at: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -75,7 +77,13 @@ pub(crate) enum Change {
     Delete {
         id: i64,
     },
+    Reorder { id:i64, target:i64, after:bool },
+    Batch { ids: Vec<i64>, operation: Batch },
 }
+
+#[derive(Deserialize)]
+#[serde(rename_all="camelCase")]
+pub(crate) enum Batch { Delete, Complete }
 
 fn open(path: &Path) -> Result<Connection> {
     let conn = Connection::open(path).map_err(err)?;
@@ -94,6 +102,12 @@ fn open(path: &Path) -> Result<Connection> {
          CREATE INDEX IF NOT EXISTS daily_open_by_day ON daily_notes(day) WHERE done=0;",
     )
     .map_err(err)?;
+    let migrated:bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('daily_notes') WHERE name='updated_at')",[],|r|r.get(0)).map_err(err)?;
+    if !migrated {conn.execute_batch("ALTER TABLE daily_notes ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0;").map_err(err)?;}
+    let ordered:bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('daily_notes') WHERE name='position')",[],|r|r.get(0)).map_err(err)?;
+    if !ordered {conn.execute_batch("ALTER TABLE daily_notes ADD COLUMN position INTEGER;").map_err(err)?;}
+    conn.execute_batch("CREATE TRIGGER IF NOT EXISTS daily_insert_stamp AFTER INSERT ON daily_notes BEGIN UPDATE daily_notes SET updated_at=unixepoch() WHERE id=new.id; END;
+        CREATE TRIGGER IF NOT EXISTS daily_update_stamp AFTER UPDATE OF day,lane,text,done,pinned ON daily_notes BEGIN UPDATE daily_notes SET updated_at=unixepoch() WHERE id=new.id; END;").map_err(err)?;
     Ok(conn)
 }
 
@@ -144,13 +158,14 @@ fn note(row: &Row<'_>) -> rusqlite::Result<Note> {
         text: row.get(3)?,
         done: row.get(4)?,
         pinned: row.get(5)?,
+        updated_at: row.get(6)?,
     })
 }
 
 fn read(conn: &Connection, day: &str) -> Result<Board> {
     let day = checked_day(day)?;
     let mut notes = conn.prepare(
-        "SELECT id,day,lane,text,done,pinned FROM daily_notes WHERE day=?1 ORDER BY done,pinned DESC,id DESC",
+        "SELECT id,day,lane,text,done,pinned,updated_at FROM daily_notes WHERE day=?1 ORDER BY done,pinned DESC,coalesce(position,-id),id DESC",
     ).map_err(err)?;
     let notes = notes
         .query_map([day], note)
@@ -179,7 +194,7 @@ fn read(conn: &Connection, day: &str) -> Result<Board> {
         )
         .map_err(err)?;
     let mut earlier = conn.prepare(
-        "SELECT id,day,lane,text,done,pinned FROM daily_notes WHERE done=0 AND day<?1 ORDER BY day DESC,pinned DESC,id DESC LIMIT ?2",
+        "SELECT id,day,lane,text,done,pinned,updated_at FROM daily_notes WHERE done=0 AND day<?1 ORDER BY day DESC,pinned DESC,id DESC LIMIT ?2",
     ).map_err(err)?;
     let earlier = earlier
         .query_map(params![day, OLDER_LIMIT], note)
@@ -217,6 +232,28 @@ fn change(conn: &Connection, change: Change) -> Result<()> {
             params![checked_day(&day)?, id],
         ),
         Change::Delete { id } => conn.execute("DELETE FROM daily_notes WHERE id=?1", [id]),
+        Change::Reorder {id,target,after} => {
+            if id==target{return Ok(())}
+            let tx=rusqlite::Transaction::new_unchecked(conn,rusqlite::TransactionBehavior::Immediate).map_err(err)?;
+            let mut ids={
+                let mut q=tx.prepare("SELECT n.id FROM daily_notes n JOIN daily_notes source ON source.id=? AND n.day=source.day AND n.lane=source.lane AND n.done=source.done AND n.pinned=source.pinned ORDER BY coalesce(n.position,-n.id),n.id DESC").map_err(err)?;
+                q.query_map([id],|r|r.get::<_,i64>(0)).map_err(err)?.collect::<rusqlite::Result<Vec<_>>>().map_err(err)?
+            };
+            ids.retain(|item|*item!=id);
+            let index=ids.iter().position(|item|*item==target).ok_or("请在同一分组内调整便签顺序")?;
+            ids.insert(index+usize::from(after),id);
+            let mut stmt=tx.prepare("UPDATE daily_notes SET position=? WHERE id=?").map_err(err)?;
+            for (position,id) in ids.into_iter().enumerate(){stmt.execute(params![position,id]).map_err(err)?;}
+            drop(stmt);
+            return tx.commit().map_err(err);
+        }
+        Change::Batch {ids,operation}=>{
+            if ids.is_empty()||ids.len()>500{return Err("请选择 1–500 张便笺".into());}
+            let tx=conn.unchecked_transaction().map_err(err)?;
+            let sql=match operation {Batch::Delete=>"DELETE FROM daily_notes WHERE id=?",Batch::Complete=>"UPDATE daily_notes SET done=1 WHERE id=? AND done=0"};
+            for id in ids {tx.execute(sql,[id]).map_err(err)?;}
+            return tx.commit().map_err(err);
+        }
     }
     .map_err(err)?;
     if changed == 0 {
@@ -262,6 +299,22 @@ pub(crate) fn mobile_change(action: serde_json::Value) -> Result<serde_json::Val
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn batch_changes_and_save_times_are_persisted(){
+        let dir=tempfile::tempdir().unwrap();
+        let path=dir.path().join("daily.sqlite3");
+        let conn=open(&path).unwrap();
+        let day="2026-12-21";
+        add(&conn,day,Lane::Company,"one");
+        add(&conn,day,Lane::Home,"two");
+        let notes=read(&conn,day).unwrap().notes;
+        assert!(notes.iter().all(|n|n.updated_at>0));
+        let ids=notes.iter().map(|n|n.id).collect::<Vec<_>>();
+        change(&conn,Change::Batch{ids:ids.clone(),operation:Batch::Complete}).unwrap();
+        assert_eq!(read(&conn,day).unwrap().notes.iter().filter(|n|n.done).count(),2);
+        change(&conn,Change::Batch{ids,operation:Batch::Delete}).unwrap();
+        assert!(read(&conn,day).unwrap().notes.is_empty());
+    }
 
     fn add(conn: &Connection, day: &str, lane: Lane, text: &str) {
         change(
